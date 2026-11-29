@@ -32,6 +32,10 @@ CSV of every frame goes to DIR, and a summary of the measurements to DIR/summary
 - `start_turn`, `start_turn_camber`: from rest with the wheel at full lock (the spec's
   max_steer_angle) under a parking creep (+0.6 m/s^2 towards 1 m/s), on the flat and across the
   3 % camber: whether a stiff sideways hold fights a turn out of a parking spot (issue 102)
+- `start_at_8`, `start_at_8_up`: the car started at 8 m/s after its settling (scensim issue
+  204), on the flat and up a 5 degree slope, under the stale pre-start hold (a target of 0),
+  which it must not run: it coasts. The speed on the first frame and after 1 s, against the
+  road load's (and the slope's) loss
 - `chatter_camber`: 60 s held across the camber, the body's sideways velocity and the wheels'
   spin read at every physics step (`<test>_substeps.csv`): their RMS and spectrum, since a stiff
   sticky damper can ring (issue 102)
@@ -46,6 +50,7 @@ import sys
 from pathlib import Path
 
 from . import app_exit
+from .params import G
 
 FRAME = 0.05
 SUB = 3
@@ -162,7 +167,9 @@ def constant(accel, velocity):
 
 
 # the slope tests: degrees, downhill ahead (+x); the others run on the flat
-SLOPE = {"start_down": 3.1, "start_up": -3.1, "hold_down": 3.1}
+SLOPE = {"start_down": 3.1, "start_up": -3.1, "hold_down": 3.1, "start_at_8_up": -5.0}
+# the start-speed tests (scensim issue 204): the speed the car is started at, m/s
+START = {"start_at_8": 8.0, "start_at_8_up": 8.0}
 # sideways: degrees, the road falling to the car's right (-y); 3 % is atan(0.03)
 CAMBER = {t: math.degrees(math.atan(0.03))
           for t in ("hold_camber", "start_turn_camber", "chatter_camber")}
@@ -193,6 +200,8 @@ TESTS = {
     "start_turn": (12.0, constant(0.6, 1.0)),
     "start_turn_camber": (12.0, constant(0.6, 1.0)),
     "chatter_camber": (60.0, constant(-1.0, 0.0)),
+    "start_at_8": (3.0, constant(-1.5, 0.0)),
+    "start_at_8_up": (3.0, constant(-1.5, 0.0)),
 }
 
 
@@ -259,6 +268,15 @@ def measure(test, rows):
                 "regen_decel": round(_mean(r["regen_force"] for r in seg) / r_mass(), 3),
                 "friction_torque_sum": round(_mean(r["brake_sum"] for r in seg), 1),
             }
+    if test in START:
+        at1 = min(rows, key=lambda r: abs(r["t"] - 1.0))
+        g = G * math.sin(math.radians(-SLOPE.get(test, 0.0)))  # up the slope: a loss
+        out["v_first_frame"] = round(rows[0]["v"], 4)
+        out["v_at_1s"] = round(at1["v"], 4)
+        out["loss_1s"] = round(START[test] - at1["v"], 4)
+        out["expected_loss_1s"] = round(_EXPECT[0](START[test]) + g, 4)  # _EXPECT: a deceleration
+        out["brake_sum_max"] = round(max(r["brake_sum"] for r in rows), 3)
+        out["drive_sum_max"] = round(max(r["drive_sum"] for r in rows), 3)
     if test == "coast":
         seg = [r for r in rows if r["neutral"] and 70 * KMH <= r["v"] <= 90 * KMH]
         if seg:
@@ -454,6 +472,14 @@ def main(argv=None):
                     world.step(render=False)
                     veh.sample(physx, dt, state)
             x0 = state.position[0]
+            coast = False
+            if test in START:
+                why = veh.start_at(START[test], physx, 40 * FRAME)
+                if why:
+                    summary["tests"][test] = {"refused": why}
+                    log.info("%s: refused: %s", test, why)
+                    continue
+                coast = True  # the hold below is the stale pre-start one: it must not run
             steer = STEER.get(test, 0.0)
             cmd.tire_angle = params.max_steer_angle if steer == "max" else float(steer)
             sub_rows, step_rows, ts = [], [], 0.0
@@ -465,7 +491,7 @@ def main(argv=None):
                 cmd.acceleration, cmd.velocity = c[0], c[1]
                 cmd.gear = GEAR_NEUTRAL if len(c) > 2 else GEAR_DRIVE
                 for _ in range(SUB):
-                    veh.apply(cmd, dt, state)
+                    veh.apply(cmd, dt, state, coast=coast)
                     world.step(render=False)
                     veh.sample(physx, dt, state)
                     ts += dt

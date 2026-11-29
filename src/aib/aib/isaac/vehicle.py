@@ -51,7 +51,9 @@ from omni.physx.scripts.utils import set_custom_metadata
 from pxr import Gf, PhysxSchema, UsdGeom, UsdPhysics, UsdShade
 
 from ..bump_stop import BumpStop
-from ..control import Command, State, ackermann, release_sticky, truth_values
+from ..control import (LANDED_MPS, SPAWN_DROP_S, SPAWN_SETTLE_S, Command, State, ackermann,
+                       body_pitch_deg, coasted, grade_refusal, landed, release_sticky,
+                       start_velocity, truth_values, wheel_spin)
 from ..deps import use
 from ..interfaces import COMMANDS
 from ..frames import qconj, qmul, qrot
@@ -386,7 +388,45 @@ class Vehicle:
 
     # --- Actuation -------------------------------------------------------------------------
 
-    def apply(self, cmd: Command, dt, state: State):
+    def start_at(self, speed, physx, since_spawn):
+        """Start the car at `speed` m/s along its body x (scensim issue 204): the body's
+        velocity and its wheels' spin to match, the onboard computers reset so they read the
+        speed from the wheels. Returns why it cannot (not landed from its spawn, too steep, not
+        stepped yet), or None. The caller makes it coast until a command applies."""
+        if self.last is None:
+            return "the car has not been stepped since its spawn (scensim issue 204)"
+        pos, q, vel_w = self.last
+        vz = vel_w[2]
+        if not landed(since_spawn, vz):
+            return (f"the car has not landed from its spawn: {since_spawn:.2f} s after it, at "
+                    f"{vz:+.3f} m/s vertically (still under {LANDED_MPS} m/s after "
+                    f"{SPAWN_DROP_S} s, or {SPAWN_SETTLE_S} s; scensim issue 204)")
+        why = grade_refusal(body_pitch_deg(q))
+        if why:
+            return why
+        v = start_velocity(q, speed)
+        view = self._view()
+        if view is not None:
+            import numpy as np
+
+            vel = view.get_velocities()
+            vel[0, :3] = v
+            vel[0, 3:6] = 0.0
+            view.set_velocities(vel, np.array([0], dtype=np.uint32))
+        else:
+            UsdPhysics.RigidBodyAPI(self.stage.GetPrimAtPath(self.path)).GetVelocityAttr().Set(
+                Gf.Vec3f(*v))
+        spin = wheel_spin(speed, self.p.wheel_radius)
+        for wp in self.wheel_paths:
+            physx.set_wheel_rotation_speed(wp, spin)
+        self.ecu.reset()
+        self.last = (pos, q, v)
+        log.info("vehicle %s starts at %.3f m/s, pitch %.2f deg, its wheels at %.2f rad/s, "
+                 "%.2f s after its spawn at %+.3f m/s vertically (scensim issue 204)",
+                 self.path, speed, body_pitch_deg(q), spin, since_spawn, vz)
+        return None
+
+    def apply(self, cmd: Command, dt, state: State, coast=False):
         """One physics step's actuation: the vehicle interface's `cmd` as the by-wire request,
         the car's sensors as the last step left them, through the onboard computers."""
         if isinstance(cmd, Command):  # Autoware's: the by-wire request
@@ -399,6 +439,8 @@ class Vehicle:
         else:  # VescCommand: what moves the car is the component's alone (no release)
             request, velocity, gear = cmd, 0.0, GEAR_DRIVE
         act = components.checked(self.ecu.step(request, self.sensors(state), dt))
+        if coast:  # started at speed, no command applies yet (scensim issue 204)
+            act = coasted(act)
         self.actuate(act, dt, state, velocity, gear)
 
     def actuate(self, act, dt, state: State, velocity=0.0, gear=GEAR_DRIVE):

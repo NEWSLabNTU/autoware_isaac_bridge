@@ -17,7 +17,7 @@ Lockstep, as acb follows CARLA's ticks: the commands that arrived before a frame
 """
 import logging
 
-from ..control import State
+from ..control import PreMotion, State
 from ..sensing import ground_truth
 from . import sensors as sensor_kinds
 from .vehicle import Vehicle
@@ -46,6 +46,7 @@ class Ego:
                                interface=ros.profile)
         self.now = 0.0  # simulation time, s: the last frame's end plus this frame's substeps
         self.state = State()
+        self.pre_motion = PreMotion()  # this session's commands (scensim issue 204)
         self.map_origin = projector.origin if projector is not None else (0.0, 0.0, 0.0)
         self.vehicle.map_origin = self.map_origin
         self.sensors = [sensor_kinds.make(s, ros, stage, path)
@@ -80,13 +81,27 @@ class Ego:
     def take_commands(self):
         self.ros.now = self.now  # the commands that arrive now arrive at the frame's start
         self.ros.take_commands()
+        if self.ros.profile == "autoware":  # which arrival applies (acb's rule, issue 204)
+            self.pre_motion.take(self.ros.cmd_arrived, self.ros.cmd, self.state.velocity[0])
 
     def taken_command(self):
         """The command this frame runs (EgoRos.taken_command), or None."""
         return self.ros.taken_command()
 
+    def start_at(self, speed, physx, since_spawn):
+        """Start at `speed` m/s at the scenario's start (scensim issue 204); why it cannot, or
+        None. From then on the car coasts until a command applies (PreMotion)."""
+        if self.ros.profile != "autoware":
+            return (f"a {self.ros.profile} ego cannot start at speed yet: only the autoware "
+                    "interface's commands follow acb's rule (scensim issue 204)")
+        why = self.vehicle.start_at(speed, physx, since_spawn)
+        if why is None:
+            self.pre_motion.start()
+        return why
+
     def before_substep(self, dt):
-        self.vehicle.apply(self.ros.command(self.now), dt, self.state)
+        self.vehicle.apply(self.ros.command(self.now), dt, self.state,
+                           coast=self.pre_motion.coasting)
         self.now += dt
         for s in self.sensors:
             s.before_substep(self.vehicle, self.state, dt)

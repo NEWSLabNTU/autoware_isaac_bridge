@@ -114,3 +114,92 @@ def truth_values(state, wheel_states, names, map_origin=(0.0, 0.0, 0.0)):
         else:
             raise ValueError(f"no ground truth {n!r}")
     return out
+
+
+# --- A car started at its scenario's speed (scensim issue 204) ---------------------------------
+
+STANDSTILL_MPS = 0.1    # a car under this is at rest (acb's STANDSTILL_MPS)
+# The start waits for the car to land on its suspension from its spawn: still (vertical speed
+# under LANDED_MPS) once SPAWN_DROP_S have passed, or SPAWN_SETTLE_S in any case, as CARLA's
+# world server does; otherwise the speed set at the start would be spent on the sag.
+SPAWN_DROP_S, SPAWN_SETTLE_S, LANDED_MPS = 0.2, 0.5, 0.1
+# Above this pitch a released car does not hold still (CARLA's world server refuses the same).
+MAX_START_GRADE_DEG = 7.0
+
+
+def asks_for_motion(cmd) -> bool:
+    """Whether a command asks the car to move (acb's asks_for_motion)."""
+    return abs(cmd.velocity) > MOVE_VELOCITY or cmd.acceleration > MOVE_VELOCITY
+
+
+class PreMotion:
+    """Which of a session's arriving commands apply, as acb applies them (acb applies a command
+    once, when it arrives; this vehicle runs its latest every substep). Before the session's
+    first command asking for motion, a stop command to a car at rest does nothing: before the
+    start the car keeps its hold, after it the car keeps its start speed. Anything else applies,
+    a stop to a moving car included. `start` (the scenario's start at speed) makes the car coast,
+    no drive and no brake, until a command applies."""
+
+    def __init__(self):
+        self.motion_commanded = False
+        self.coasting = False
+
+    def start(self):
+        self.coasting = True
+
+    def take(self, arrived: int, cmd, speed: float) -> bool:
+        """`arrived` commands came at this frame's take, the latest being `cmd`, with the car at
+        `speed` m/s; whether it applies (False also when nothing arrived)."""
+        if not arrived:
+            return False
+        if asks_for_motion(cmd):
+            self.motion_commanded = True
+        elif not self.motion_commanded and abs(speed) < STANDSTILL_MPS:
+            return False
+        self.coasting = False
+        return True
+
+
+def landed(since_spawn: float, vertical_speed: float) -> bool:
+    """Whether a car `since_spawn` s after its spawn, moving at `vertical_speed` m/s up or down,
+    has landed on its suspension."""
+    if since_spawn >= SPAWN_SETTLE_S - 1e-9:
+        return True
+    return since_spawn >= SPAWN_DROP_S - 1e-9 and abs(vertical_speed) < LANDED_MPS
+
+
+def grade_refusal(pitch_deg: float):
+    """Why a car pitched `pitch_deg` cannot start at speed, or None."""
+    if abs(pitch_deg) <= MAX_START_GRADE_DEG:
+        return None
+    return (f"its pitch {abs(pitch_deg):.1f} deg is over {MAX_START_GRADE_DEG} deg, where a "
+            "released car does not hold still before its start (scensim issue 204)")
+
+
+def wheel_spin(speed: float, wheel_radius: float) -> float:
+    """A wheel's rotation speed, rad/s, rolling at `speed` m/s."""
+    return speed / wheel_radius if speed else 0.0
+
+
+def coasted(act):
+    """`act` (an Actuation) with no drive and no brake: a car coasting from its start speed
+    until a command applies; its steering is kept."""
+    n = len(act.drive)
+    return act._replace(drive=(0.0,) * n, brake=(0.0,) * len(act.brake)) if n else act
+
+
+def _body_x(q):
+    """The body's x axis in the world for its orientation `q` (w, x, y, z)."""
+    w, x, y, z = q
+    return (1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y))
+
+
+def start_velocity(q, speed: float) -> tuple:
+    """The world-frame velocity of a car at `speed` m/s along its body x (up or down its
+    slope), for its orientation `q` (w, x, y, z)."""
+    return tuple(speed * c for c in _body_x(q))
+
+
+def body_pitch_deg(q) -> float:
+    """The body's pitch, deg, nose up positive."""
+    return math.degrees(math.asin(max(-1.0, min(1.0, _body_x(q)[2]))))
