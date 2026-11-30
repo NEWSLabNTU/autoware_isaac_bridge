@@ -38,7 +38,7 @@ import signal
 import sys
 import time
 
-from . import app_exit
+from . import app_exit, frametimes
 
 
 # The window's chase view, as scensim's recorder's "road" view (scensim_isaac_world.recorder): 7 m
@@ -179,6 +179,9 @@ def main(argv=None):
                          "stays the editor's own camera (free)")
     ap.add_argument("--realtime", action="store_true", help="pace frames to the wall clock")
     ap.add_argument("--duration", type=float, default=0.0, help="stop after this much sim time")
+    ap.add_argument("--frame-times", default="",
+                    help="CSV of each frame's wall time (without the pacing's sleep); its summary "
+                         "is logged at the end. Empty: off")
     ap.add_argument("--signals", default="",
                     help="map dir whose traffic lights to cycle and publish; empty: none")
     ap.add_argument("--green-s", type=float, default=10.0, help="each light's green time (s)")
@@ -283,10 +286,12 @@ def main(argv=None):
         signal.signal(signal.SIGINT, on_signal)
         signal.signal(signal.SIGTERM, on_signal)
         sim_time, frame = 0.0, 0
+        times = frametimes.FrameTimes(args.frame_times) if args.frame_times else None
         wall0 = time.monotonic()
         render = ego.renders
         try:
             while not stop["now"] and app.is_running():
+                t0 = time.monotonic()
                 ego.take_commands()
                 for s in range(substeps):
                     ego.before_substep(dt)
@@ -298,6 +303,8 @@ def main(argv=None):
                 ego.publish(sim_time, stamp)
                 if cycle is not None:
                     ros.publish_signals(cycle.groups_at(sim_time), stamp)
+                if times is not None:
+                    times.record(frame, sim_time, time.monotonic() - t0)
                 if args.duration and sim_time >= args.duration:
                     break
                 if args.realtime:
@@ -311,6 +318,9 @@ def main(argv=None):
             raise
         finally:
             log.info("stopping after %d frame(s), sim time %.2f s", frame, sim_time)
+            if times is not None:
+                times.close()
+                log.info("frame times (%s): %s", args.frame_times, times.summary())
             ego.close()
             ros.close()
     except BaseException as e:  # app.close() would end the process with 0 (scensim issue 118)

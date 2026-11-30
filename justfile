@@ -85,6 +85,7 @@ check: test
 #   pose:=x,y,z,yaw  base_link's start in the world (default 0,0,0.05,0)
 #   realtime:=true   pace frames to the wall clock
 #   physics_dt:=<s>  the physics step (default aib.runner's, 1/60 s)
+#   frame_times:=<csv>  each frame's wall time to this file, its summary logged at the end
 #   duration:=<s>    stop after this much sim time
 #   signals:=<map dir>   cycle that map's traffic lights as CARLA does and publish them to
 #                    Autoware (needs <map dir>/carla/signal_groups.yaml); green_s:=, amber_s:=
@@ -110,6 +111,7 @@ isaac-ego *args:
             green_s:=*) extra+=(--green-s "${a#green_s:=}") ;;
             amber_s:=*) extra+=(--amber-s "${a#amber_s:=}") ;;
             physics_dt:=?*) extra+=(--physics-dt "${a#physics_dt:=}") ;;
+            frame_times:=?*) extra+=(--frame-times "${a#frame_times:=}") ;;
             *) echo "unknown argument $a" >&2; exit 2 ;;
         esac
     done
