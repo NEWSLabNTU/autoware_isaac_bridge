@@ -2,7 +2,7 @@
 
     python -m aib.runner --ego config/ego.yaml [--world <usd> | <world.yaml>]
         [--pose x,y,z,yaw | --map-pose x,y,z,yaw]
-        [--frame-rate 20] [--physics-dt 0.025] [--display :8 [--view chase|free]]
+        [--frame-rate 20] [--physics-dt 0.016667] [--display :8 [--view chase|free]]
         [--realtime] [--duration s]
         [--signals <map dir> [--green-s 10] [--amber-s 3]]
 
@@ -45,10 +45,10 @@ from . import app_exit
 # behind base_link, 3.4 m up, pitched 15 deg down, 80 deg across.
 CHASE = {"offset": (-7.0, 0.0, 3.4), "pitch_deg": 15.0, "hfov_deg": 80.0}
 # How a host steps the world by default, the one source (steptest steps the same): 20 Hz frames
-# of physics steps of 1/40 s (scensim issue 196: two substeps a frame, where the lidar's
-# frame-end pose removes its lag; 1/60 s, three, before)
+# of physics steps of 1/60 s, three a frame (scensim issue 196 tried 1/40 s, where the lidar's
+# frame-end pose removes its lag, and reverted it: vehicle_check's drive and brake steps failed)
 FRAME_RATE = 20.0
-PHYSICS_DT = 1 / 40
+PHYSICS_DT = 1 / 60
 
 
 def frame_substeps(frame_rate=FRAME_RATE, physics_dt=PHYSICS_DT):
@@ -172,7 +172,7 @@ def main(argv=None):
                          "map_origin is taken off): a start pose as the map's own coordinates")
     ap.add_argument("--frame-rate", type=float, default=FRAME_RATE, help="frames per second (Hz)")
     ap.add_argument("--physics-dt", type=float, default=PHYSICS_DT,
-                    help="physics step (s); 1/40 since scensim issue 196 (was 1/60)")
+                    help="physics step (s); default 1/60")
     ap.add_argument("--display", default="", help="X display for a window; empty: headless")
     ap.add_argument("--view", default="chase", choices=("chase", "free"),
                     help="with a window: the viewport follows the ego from behind (chase), or "

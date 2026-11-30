@@ -84,7 +84,7 @@ check: test
 #                    or a map's isaac/world.yaml: its usd, and the GNSS by the map's projector
 #   pose:=x,y,z,yaw  base_link's start in the world (default 0,0,0.05,0)
 #   realtime:=true   pace frames to the wall clock
-#   physics_dt:=<s>  the physics step (default aib.runner's, 1/40 s since scensim issue 196)
+#   physics_dt:=<s>  the physics step (default aib.runner's, 1/60 s)
 #   duration:=<s>    stop after this much sim time
 #   signals:=<map dir>   cycle that map's traffic lights as CARLA does and publish them to
 #                    Autoware (needs <map dir>/carla/signal_groups.yaml); green_s:=, amber_s:=

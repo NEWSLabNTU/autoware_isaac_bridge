@@ -54,8 +54,8 @@ The pure modules are what the unit tests cover, under the system Python (3.10) a
 
 ## The frame
 
-A host owns the stage and the clock. Per frame (20 Hz by default, 2 physics substeps of
-1/40 s, scensim issue 196; 3 of 1/60 s before):
+A host owns the stage and the clock. Per frame (20 Hz by default, 3 physics substeps of
+1/60 s; scensim issue 196 tried 2 of 1/40 s and reverted it):
 
 ```
 ego.take_commands()                 # Autoware's commands that arrived (non-blocking)
@@ -117,7 +117,7 @@ unit's controller, the brake module (brake distribution, ABS, traction control, 
 power steering, with the actuators PhysX's drive-none vehicle lacks. Since
 scensim roadmap 055 they are not aib's: they are
 [sim_vehicle_ecu](https://github.com/NEWSLabNTU/sim_vehicle_ecu) (`deps/sim_vehicle_ecu`),
-which knows no simulator and no ROS. `Vehicle.apply` steps its `Ecu` every physics step (1/40
+which knows no simulator and no ROS. `Vehicle.apply` steps its `Ecu` every physics step (1/60
 s by default; PhysX substeps the vehicle 8 times inside each) with Autoware's latest command as the
 by-wire request and what the car's own sensors read after the previous step (`Vehicle.sensors`:
 the four wheel speeds, the body's yaw rate and accelerations), and writes the drive and brake
