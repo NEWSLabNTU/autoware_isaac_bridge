@@ -57,6 +57,7 @@ from ..control import (LANDED_MPS, SPAWN_DROP_S, SPAWN_SETTLE_S, Command, State,
 from ..deps import use
 from ..interfaces import COMMANDS
 from ..frames import qconj, qmul, qrot
+from .. import physx_readback
 from ..params import G, VehicleParams, road_load
 from ..tyre_friction import WheelFriction
 
@@ -208,6 +209,8 @@ class Vehicle:
         v.CreateLateralStickyTireThresholdSpeedAttr(p.sticky_tire_threshold_speed)
         v.CreateLateralStickyTireThresholdTimeAttr(p.sticky_tire_threshold_time)
         v.CreateLateralStickyTireDampingAttr(p.lateral_sticky_tire_damping)
+        # read back from the prim, once: a run's proof of its substeps (scensim issue 196)
+        log.info("%s", physx_readback.line(physx_readback.read(v)))
 
         r, half_t, L = p.wheel_radius, p.wheel_tread / 2, p.wheel_base
         (front_axle, rear_axle), sag = p.suspension()
