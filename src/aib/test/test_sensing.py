@@ -7,9 +7,9 @@ import numpy as np
 _paths = __import__("_paths")  # sys.path, for direct runs
 from aib import frames
 from aib.control import State
-from aib.sensing import (POINT_STEP, USD_CAMERA_IN_LINK, Periodic, ScanGate, Ticks, gnss_reading,
-                         ground_truth, imu_reading, motion_distort, pack_cloud, point_times,
-                         pose_covariance, sample_index)
+from aib.sensing import (POINT_STEP, USD_CAMERA_IN_LINK, FrameSubsteps, Periodic, ScanGate, Ticks,
+                         gnss_reading, ground_truth, imu_reading, motion_distort, pack_cloud,
+                         point_times, pose_covariance, sample_index)
 
 
 def close(a, b, tol=1e-9):
@@ -218,6 +218,55 @@ class MiscTest(unittest.TestCase):
         self.assertTrue(p.due(1.04))
 
 
+
+
+class FrameSubstepsTest(unittest.TestCase):
+    """scensim issue 196: the RTX lidar casts from the pose written before a frame's first
+    substep, (n - 1) substeps before the frame end. With `frame_end` the lidar is written, from
+    that first substep on, at the pose the frame ends at: `ahead()` substeps on."""
+
+    def run_frames(self, fs, substeps, frames):
+        seen = []
+        for _ in range(frames):
+            row = []
+            for _ in range(substeps):
+                row.append(fs.ahead())
+                fs.substep()
+            fs.frame()
+            seen.append(row)
+        return seen
+
+    def test_off_every_write_is_one_substep_ahead(self):
+        fs = FrameSubsteps(frame_end=False)
+        self.assertEqual(self.run_frames(fs, 3, 4), [[1, 1, 1]] * 4)
+
+    def test_on_each_write_reaches_the_frame_end_once_a_whole_frame_is_counted(self):
+        fs = FrameSubsteps(frame_end=True)
+        # the first frame's count includes the warm-up's, so it is not used: the first two
+        # frames are written as before, from the third on each write reaches the frame end
+        seen = self.run_frames(fs, 3, 4)
+        self.assertEqual(seen[:2], [[1, 1, 1], [1, 1, 1]])
+        self.assertEqual(seen[2:], [[3, 2, 1], [3, 2, 1]])
+
+    def test_the_warm_up_does_not_set_the_count(self):
+        fs = FrameSubsteps(frame_end=True)
+        for _ in range(7):   # warm-up frames: a substep and a render each, no publish
+            self.assertEqual(fs.ahead(), 1)
+            fs.substep()
+        seen = self.run_frames(fs, 2, 3)
+        self.assertEqual(seen, [[1, 1], [1, 1], [2, 1]])
+
+    def test_one_substep_a_frame_changes_nothing(self):
+        fs = FrameSubsteps(frame_end=True)
+        self.assertEqual(self.run_frames(fs, 1, 5), [[1]] * 5)
+
+    def test_a_short_frame_never_writes_behind_the_substep(self):
+        """A frame with more substeps than the last one counted (a host that changed its
+        rate) is written at least one substep ahead, as before."""
+        fs = FrameSubsteps(frame_end=True)
+        self.run_frames(fs, 2, 2)
+        seen = self.run_frames(fs, 4, 1)
+        self.assertEqual(seen, [[2, 1, 1, 1]])
 
 
 class GroundTruthTest(unittest.TestCase):

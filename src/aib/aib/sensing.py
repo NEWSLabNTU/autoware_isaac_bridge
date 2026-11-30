@@ -353,6 +353,37 @@ class Periodic:
         self.next = 0.0
 
 
+class FrameSubsteps:
+    """How many substeps ahead a sensor written before each substep is written (scensim issue
+    196). The RTX lidar casts from the pose its prim held before the frame's first substep, (n -
+    1) substeps before the frame end, while its annotator reports the frame end's pose. Off,
+    every write is one substep ahead, as before: the pose after that substep. With `frame_end`,
+    every write from the frame's first substep on is the frame end's, n - i substeps ahead at
+    substep i. n is the last whole frame's count of substeps (from `frame`, once a frame): the
+    first frame's count holds the warm-up's renders, so the first two frames are written as
+    before."""
+
+    def __init__(self, frame_end=False):
+        self.frame_end = bool(frame_end)
+        self.n = None       # substeps in the last whole frame
+        self.i = 0          # substeps so far in this frame
+        self.frames = 0
+
+    def ahead(self):
+        if not self.frame_end or self.n is None:
+            return 1
+        return max(1, self.n - self.i)
+
+    def substep(self):
+        self.i += 1
+
+    def frame(self):
+        if self.frames:
+            self.n = self.i
+        self.frames += 1
+        self.i = 0
+
+
 LASER_SCAN_KEYS = ("angle_min_deg", "angle_max_deg", "beams", "range_min", "range_max", "topic")
 
 
