@@ -268,6 +268,34 @@ class FrameSubstepsTest(unittest.TestCase):
         seen = self.run_frames(fs, 4, 1)
         self.assertEqual(seen, [[2, 1, 1, 1]])
 
+    def test_the_default_is_auto(self):
+        self.assertEqual(FrameSubsteps().frame_end, "auto")
+
+    def test_auto_is_on_at_two_substeps_only(self):
+        """scensim 196: measured to remove the lag at 2 substeps a frame (40 Hz), to do nothing
+        at 3 (60 Hz); 6 and 12 are unmeasured. So `auto` is on at 2 and off otherwise."""
+        for n, on in ((1, False), (2, True), (3, False), (6, False)):
+            fs = FrameSubsteps("auto")
+            self.assertIsNone(fs.on)    # not decided before a whole frame is counted
+            seen = self.run_frames(fs, n, 4)
+            self.assertIs(fs.on, on, n)
+            want = list(range(n, 0, -1)) if on else [1] * n
+            self.assertEqual(seen[2:], [want, want], n)
+
+    def test_an_explicit_key_wins(self):
+        fs = FrameSubsteps(True)
+        self.run_frames(fs, 3, 3)
+        self.assertIs(fs.on, True)
+        self.assertEqual(self.run_frames(fs, 3, 1), [[3, 2, 1]])
+        fs = FrameSubsteps(False)
+        self.run_frames(fs, 2, 3)
+        self.assertIs(fs.on, False)
+        self.assertEqual(self.run_frames(fs, 2, 1), [[1, 1]])
+
+    def test_a_key_that_is_not_a_bool_or_auto_is_refused(self):
+        with self.assertRaises(ValueError):
+            FrameSubsteps("yes")
+
 
 class GroundTruthTest(unittest.TestCase):
     """base_link in the map frame, for the recordings and the drive on ground truth

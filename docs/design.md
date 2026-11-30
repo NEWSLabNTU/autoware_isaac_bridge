@@ -54,8 +54,8 @@ The pure modules are what the unit tests cover, under the system Python (3.10) a
 
 ## The frame
 
-A host owns the stage and the clock. Per frame (20 Hz by default, 3 physics substeps of
-1/60 s):
+A host owns the stage and the clock. Per frame (20 Hz by default, 2 physics substeps of
+1/40 s, scensim issue 196; 3 of 1/60 s before):
 
 ```
 ego.take_commands()                 # Autoware's commands that arrived (non-blocking)
@@ -86,11 +86,13 @@ roadmaps 038 and 051):
 - **The lidar stamped at its render**: the RTX annotator's data is two renders old when read
   (`isaac.latency_frames`, default 2), so a scan takes the stamp of the frame it was rendered
   in; stamped when read it lagged the car by 0.13 s, 2.6 m at 20 m/s (scensim docs/issues/015).
-- **The lidar written at the frame end's pose** (`isaac.frame_end_pose`, default off; scensim
-  docs/issues/196): the RTX lidar casts from the pose its prim held before the frame's first
-  substep, (n - 1) substeps before the frame end, while its annotator reports the frame end. With
-  the key on, the prim is written at the frame end's pose from the first substep on; the stamp,
-  the point times and the sensor's track are unchanged.
+- **The lidar written at the frame end's pose** (`isaac.frame_end_pose`, default `auto`;
+  scensim docs/issues/196): the RTX lidar casts from the pose its prim held before the frame's
+  first substep, (n - 1) substeps before the frame end, while its annotator reports the frame end.
+  With the key on, the prim is written at the frame end's pose from the first substep on; the
+  stamp, the point times and the sensor's track are unchanged. `auto` is on only at exactly 2
+  substeps a frame (measured: 24.7 to 1.0 ms at 40 Hz; no change at 3; more unmeasured); true or
+  false in the rig wins. The lidar logs the value chosen once.
 
 `EgoRos` is made once per process and kept across egos (a new DDS participant among ~200
 Autoware ones takes seconds to be discovered).
@@ -115,8 +117,8 @@ unit's controller, the brake module (brake distribution, ABS, traction control, 
 power steering, with the actuators PhysX's drive-none vehicle lacks. Since
 scensim roadmap 055 they are not aib's: they are
 [sim_vehicle_ecu](https://github.com/NEWSLabNTU/sim_vehicle_ecu) (`deps/sim_vehicle_ecu`),
-which knows no simulator and no ROS. `Vehicle.apply` steps its `Ecu` every physics step (1/60
-s; PhysX substeps the vehicle 8 times inside each) with Autoware's latest command as the
+which knows no simulator and no ROS. `Vehicle.apply` steps its `Ecu` every physics step (1/40
+s by default; PhysX substeps the vehicle 8 times inside each) with Autoware's latest command as the
 by-wire request and what the car's own sensors read after the previous step (`Vehicle.sensors`:
 the four wheel speeds, the body's yaw rate and accelerations), and writes the drive and brake
 torques and the Ackermann angles of its tire angle to the wheels. The car's speed, each wheel's

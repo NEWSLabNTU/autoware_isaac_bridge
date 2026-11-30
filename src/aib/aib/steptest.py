@@ -10,8 +10,9 @@ calibration's `powertrain`.
 
 Run it through `just isaac-steptest` (Isaac's environment). The vehicle is built from the
 ego config's rig exactly as `aib.runner` builds it (aib.isaac.vehicle.Vehicle), on a flat
-ground plane unless `--world`, and stepped as a host steps it: 0.05 s frames of 3 physics
-steps, the command set once per frame (what the ego's command subscriber does). Per test, a
+ground plane unless `--world`, and stepped as a host steps it: aib.runner's default frames
+and substeps (`runner.frame_substeps()`: 0.05 s frames of 2 physics steps of 1/40 s since scensim
+issue 196), the command set once per frame (what the ego's command subscriber does). Per test, a
 CSV of every frame goes to DIR, and a summary of the measurements to DIR/summary.json:
 
 - `launch`:    full request from standstill: 0-100 km/h and 0-60 mph times
@@ -51,9 +52,10 @@ from pathlib import Path
 
 from . import app_exit
 from .params import G
+from .runner import FRAME_RATE, frame_substeps
 
-FRAME = 0.05
-SUB = 3
+FRAME = 1 / FRAME_RATE
+SUB = frame_substeps()[0]
 KMH = 1 / 3.6
 
 
