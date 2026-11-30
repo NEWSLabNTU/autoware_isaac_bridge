@@ -84,6 +84,7 @@ check: test
 #                    or a map's isaac/world.yaml: its usd, and the GNSS by the map's projector
 #   pose:=x,y,z,yaw  base_link's start in the world (default 0,0,0.05,0)
 #   realtime:=true   pace frames to the wall clock
+#   physics_dt:=<s>  the physics step (default aib.runner's, 1/40 s since scensim issue 196)
 #   duration:=<s>    stop after this much sim time
 #   signals:=<map dir>   cycle that map's traffic lights as CARLA does and publish them to
 #                    Autoware (needs <map dir>/carla/signal_groups.yaml); green_s:=, amber_s:=
@@ -108,6 +109,7 @@ isaac-ego *args:
             signals:=) ;;
             green_s:=*) extra+=(--green-s "${a#green_s:=}") ;;
             amber_s:=*) extra+=(--amber-s "${a#amber_s:=}") ;;
+            physics_dt:=?*) extra+=(--physics-dt "${a#physics_dt:=}") ;;
             *) echo "unknown argument $a" >&2; exit 2 ;;
         esac
     done
@@ -125,7 +127,7 @@ isaac-ego *args:
 # and brake steps against 0.35 m/s^2, a steering sweep against the bicycle model), on the ego
 # config's ROS domain. Writes <out>/report.json; exits 0 only if every check passed.
 #
-# Usage: just vehicle-check [ego:=<yaml>] [out:=<dir>]
+# Usage: just vehicle-check [ego:=<yaml>] [out:=<dir>] [physics_dt:=<s>]
 #        [spec:=<yaml>] [vehicle_model:=<pkg prefix>] [sensor_model:=<pkg prefix>] [config_dir:=<dir>]
 #
 # A car from another repository (docs/vehicle-from-another-repository.md) passes its spec and
@@ -137,7 +139,7 @@ vehicle-check *args:
     #!/usr/bin/env bash
     set -e
     ego="{{project}}/src/aib/config/ego.yaml"; out="{{project}}/play_log/vehicle_check/$(date +%F_%H-%M-%S)"
-    desc=(); model_arg=""
+    desc=(); model_arg=""; rate=()
     for a in "$@"; do
         case "$a" in
             ego:=?*) ego="${a#*:=}" ;;
@@ -145,7 +147,8 @@ vehicle-check *args:
             spec:=?*) desc+=(spec:="$(realpath "${a#*:=}")") ;;
             vehicle_model:=?*) model_arg="${a#*:=}" ;;
             sensor_model:=?*|config_dir:=?*) desc+=("$a") ;;
-            *) echo "unknown argument $a (ego:=, out:=, spec:=, vehicle_model:=, sensor_model:=, config_dir:=)" >&2; exit 2 ;;
+            physics_dt:=?*) rate+=("$a") ;;
+            *) echo "unknown argument $a (ego:=, out:=, physics_dt:=, spec:=, vehicle_model:=, sensor_model:=, config_dir:=)" >&2; exit 2 ;;
         esac
     done
     mkdir -p "$out"
@@ -155,7 +158,7 @@ vehicle-check *args:
              sleep 20; for g in "${groups[@]}"; do kill -KILL -"$g" 2>/dev/null || true; done; }
     trap stop EXIT
     setsid env -u DISPLAY ISAAC_HEADLESS=1 just --justfile "{{justfile()}}" isaac-ego ego:="$ego" \
-        realtime:=true > "$out/runner.log" 2>&1 < /dev/null &
+        realtime:=true "${rate[@]}" > "$out/runner.log" 2>&1 < /dev/null &
     runner=$!; groups+=($runner)
     # Autoware's setup.bash replaces CYCLONEDDS_URI when loopback multicast is on; keep the
     # caller's, the Isaac ego's, or the check never discovers it (scensim issue 008).
