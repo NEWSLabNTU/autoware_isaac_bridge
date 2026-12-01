@@ -53,8 +53,13 @@ class ShippedSpecTest(unittest.TestCase):
         self.assertFalse(c.esc_enabled)  # the spec has no brakes.esc
 
     def test_the_calibration_defaults_are_the_spec(self):
-        # Calibration() must not drift from the shipped spec it documents either.
-        self.assertEqual(Calibration.from_spec(self.spec.doc), Calibration())
+        # Calibration() must not drift from the shipped spec it documents either, but for the
+        # regen blending lead: the spec carries 0.10 s (brakes.blending.lead, scensim issue 222)
+        # and the calibration's default stays 0.0, so a spec without the key keeps its car.
+        import dataclasses
+
+        self.assertEqual(Calibration.from_spec(self.spec.doc),
+                         dataclasses.replace(Calibration(), regen_blend_lead=0.10))
 
     def test_the_two_agree_on_the_car(self):
         p, c = vehicle_params(self.spec), Calibration.from_spec(self.spec.doc)
