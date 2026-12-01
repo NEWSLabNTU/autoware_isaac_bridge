@@ -255,7 +255,8 @@ def main(argv=None):
         world.reset()
         world.play()
         physx = omni.physx.get_physx_interface()
-        ego = Ego(rig, ros, stage, "/World/ego", args.pose, name=rig.name, projector=projector)
+        ego = Ego(rig, ros, stage, "/World/ego", args.pose, name=rig.name, projector=projector,
+                  ecu_trace=cfg.ecu_trace)
         # The chassis box is the collider, not a body: the roof lidar sees it (11400 points of
         # the ego itself in Autoware's obstacle cloud, which then stops for "route-obstacle"), so
         # hide it from rendering as scensim does when it puts a catalogue body on the ego.

@@ -232,6 +232,9 @@ class EgoConfig:
     # to aib.sensing.GNSS_NOISE_DEFAULTS (an RTK fix: 2 cm east and north, 4 cm up, no bias,
     # a fresh seed, logged). {enabled: false} publishes the antenna's true position.
     gnss: dict = field(default_factory=dict)
+    # The ECU's state as a JSON line per frame (aib.ecu_trace; scensim issue 222): a file,
+    # relative to this file; empty: off.
+    ecu_trace: str = ""
 
     @classmethod
     def load(cls, path):
@@ -256,6 +259,8 @@ class EgoConfig:
         cfg.rig = _resolve(path.parent, cfg.rig)
         if cfg.body:
             cfg.body = _resolve(path.parent, cfg.body)
+        if cfg.ecu_trace:
+            cfg.ecu_trace = _resolve(path.parent, cfg.ecu_trace)
         if cfg.domain is None:
             cfg.domain = int(os.environ.get("ROS_DOMAIN_ID") or 0)
         from .interfaces import DriverLimits, interface_settings

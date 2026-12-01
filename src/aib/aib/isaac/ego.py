@@ -29,12 +29,13 @@ WARM_UP_FRAMES = 60
 
 class Ego:
     def __init__(self, rig, ros, stage, path, pose, name="ego", box_center=None, box_dims=None,
-                 params=None, projector=None):
+                 params=None, projector=None, ecu_trace=""):
         """`rig`: an aib.rig.Rig; `ros`: an aib.ros.EgoRos (made once per process); `path`:
         the prim path of the vehicle; `pose`: ((x, y, z), (w, x, y, z)) of base_link.
         `box_center`/`box_dims` override the rig's chassis box (a scenario's declared box),
         `params` its VehicleParams. `projector` (aib.frames.Projector) turns the world into
-        the GNSS's lat/lon; none: TransverseMercator at (0, 0), the world being the map."""
+        the GNSS's lat/lon; none: TransverseMercator at (0, 0), the world being the map.
+        `ecu_trace`: a file for the ECU's state, a line per frame (aib.ecu_trace); empty: off."""
         self.rig = rig
         self.name = name
         self.path = path
@@ -45,6 +46,12 @@ class Ego:
                                truth_settings=rig.component.get("truth"),
                                interface=ros.profile)
         self.now = 0.0  # simulation time, s: the last frame's end plus this frame's substeps
+        self.trace = None
+        if ecu_trace:
+            from ..ecu_trace import EcuTrace
+
+            self.trace = EcuTrace.open(ecu_trace)
+            log.info("ego %r: the ECU's state goes to %s", name, ecu_trace)
         self.state = State()
         self.pre_motion = PreMotion()  # this session's commands (scensim issue 204)
         self.map_origin = projector.origin if projector is not None else (0.0, 0.0, 0.0)
@@ -102,6 +109,8 @@ class Ego:
     def before_substep(self, dt):
         self.vehicle.apply(self.ros.command(self.now), dt, self.state,
                            coast=self.pre_motion.coasting)
+        if self.trace is not None:
+            self.trace.substep(self.vehicle.ecu)
         self.now += dt
         for s in self.sensors:
             s.before_substep(self.vehicle, self.state, dt)
@@ -123,6 +132,12 @@ class Ego:
         self.ros.publish_status(self.state, stamp,
                                 None if ws is None else tuple(w.rotation_speed for w in ws),
                                 self.vehicle.driven)
+        if self.trace is not None:
+            cmd = self.ros.cmd
+            self.trace.frame(sim_time, stamp.sec + stamp.nanosec * 1e-9,
+                             getattr(cmd, "acceleration", None), getattr(cmd, "velocity", None),
+                             float(self.state.velocity[0]),
+                             float(self.state.acceleration[0]))
         if self.ros.ground_truth:
             self.ros.publish_ground_truth(ground_truth(self.state, self.map_origin), stamp)
         for s in self.sensors:
@@ -131,3 +146,5 @@ class Ego:
     def close(self):
         for s in self.sensors:
             s.close()
+        if self.trace is not None:
+            self.trace.close()
