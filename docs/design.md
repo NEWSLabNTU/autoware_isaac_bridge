@@ -86,13 +86,11 @@ roadmaps 038 and 051):
 - **The lidar stamped at its render**: the RTX annotator's data is two renders old when read
   (`isaac.latency_frames`, default 2), so a scan takes the stamp of the frame it was rendered
   in; stamped when read it lagged the car by 0.13 s, 2.6 m at 20 m/s (scensim docs/issues/015).
-- **The lidar written at the frame end's pose** (`isaac.frame_end_pose`, default `auto`;
-  scensim docs/issues/196): the RTX lidar casts from the pose its prim held before the frame's
-  first substep, (n - 1) substeps before the frame end, while its annotator reports the frame end.
-  With the key on, the prim is written at the frame end's pose from the first substep on; the
-  stamp, the point times and the sensor's track are unchanged. `auto` is on only at exactly 2
-  substeps a frame (measured: 24.7 to 1.0 ms at 40 Hz; no change at 3; more unmeasured); true or
-  false in the rig wins. The lidar logs the value chosen once.
+- **The lidar's lag behind its pose** (scensim docs/issues/196): the RTX lidar casts from the pose
+  its prim held before the frame's first substep, (n - 1) substeps before the frame end, while its
+  annotator reports the frame end: about 34 ms at the default 60 Hz, 3 substeps a frame. It is
+  measured and not corrected. A key that wrote the prim at the frame end's pose, `isaac.frame_end_pose`,
+  was removed: one run of five removed the lag and it did not repeat. A lidar naming it is refused.
 
 `EgoRos` is made once per process and kept across egos (a new DDS participant among ~200
 Autoware ones takes seconds to be discovered).

@@ -353,48 +353,19 @@ class Periodic:
         self.next = 0.0
 
 
-class FrameSubsteps:
-    """How many substeps ahead a sensor written before each substep is written (scensim issue
-    196). The RTX lidar casts from the pose its prim held before the frame's first substep, (n -
-    1) substeps before the frame end, while its annotator reports the frame end's pose. Off,
-    every write is one substep ahead, as before: the pose after that substep. With `frame_end`,
-    every write from the frame's first substep on is the frame end's, n - i substeps ahead at
-    substep i. n is the last whole frame's count of substeps (from `frame`, once a frame): the
-    first frame's count holds the warm-up's renders, so the first two frames are written as
-    before.
+# Lidar keys removed, each with why: a rig or ego config naming one is refused by name, never
+# ignored (no shims).
+REMOVED_LIDAR_KEYS = {
+    "frame_end_pose": "scensim issue 196: one run of five removed the lag and it did not repeat",
+}
 
-    `frame_end` is True, False or "auto" (the default): "auto" is on only when a frame has
-    exactly 2 substeps, the one case measured to remove the lag (40 Hz under 20 Hz frames); at
-    3 it did nothing and more are unmeasured (scensim 196). `on` is the value in force, None
-    until "auto" has counted a whole frame."""
 
-    def __init__(self, frame_end="auto"):
-        if frame_end not in (True, False, "auto"):
-            raise ValueError(f"frame_end_pose: {frame_end!r} is not true, false or auto")
-        self.frame_end = frame_end
-        self.n = None       # substeps in the last whole frame
-        self.i = 0          # substeps so far in this frame
-        self.frames = 0
-
-    @property
-    def on(self):
-        if self.frame_end != "auto":
-            return bool(self.frame_end)
-        return None if self.n is None else self.n == 2
-
-    def ahead(self):
-        if self.n is None or not self.on:
-            return 1
-        return max(1, self.n - self.i)
-
-    def substep(self):
-        self.i += 1
-
-    def frame(self):
-        if self.frames:
-            self.n = self.i
-        self.frames += 1
-        self.i = 0
+def refuse_removed_lidar_keys(isaac: dict, sensor: str):
+    """ValueError when a lidar's `isaac` settings name a removed key."""
+    for key, why in REMOVED_LIDAR_KEYS.items():
+        if key in (isaac or {}):
+            raise ValueError(f"lidar {sensor}: isaac.{key} was removed ({why}); drop it from the "
+                             "rig or the ego config's sensors")
 
 
 LASER_SCAN_KEYS = ("angle_min_deg", "angle_max_deg", "beams", "range_min", "range_max", "topic")

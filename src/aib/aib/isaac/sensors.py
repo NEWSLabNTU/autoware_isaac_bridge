@@ -16,12 +16,11 @@ import os
 from .. import intensity as intensitymod
 from .. import lidar_profile as lidarprof
 from ..frames import advance, compose, invert, qrot, rpy_quat
-from ..sensing import (APERTURE_MM, POINT_FORMATS, USD_CAMERA_IN_LINK, FrameSubsteps, GnssNoise,
-                       Periodic,
+from ..sensing import (APERTURE_MM, POINT_FORMATS, USD_CAMERA_IN_LINK, GnssNoise, Periodic,
                        ScanGate, Ticks, gnss_ins_orientation, gnss_noise_settings,
                        gnss_reading, imu_reading,
                        laser_scan_ranges, laser_scan_settings, motion_distort, pack_cloud,
-                       point_times, sample_index)
+                       point_times, refuse_removed_lidar_keys, sample_index)
 
 log = logging.getLogger("aib")
 
@@ -101,12 +100,7 @@ class Lidar:
       timestamps), the header at the revolution's first point. Default on for `xyzircaedt`.
     - `motion_distortion`: each point as the sensor saw it from where it was at that time,
       not from the one pose the revolution was rendered from (Autoware's distortion corrector
-      undoes it, as on the vehicle). Default `point_times`.
-    - `frame_end_pose`: the prim is written at the frame end's pose from the frame's first
-      substep on, not at each substep's (sensing.FrameSubsteps; scensim issue 196: the RTX
-      lidar casts from the pose before the first substep, (n - 1) substeps early). The
-      stamp, the point times and the sensor's track are unchanged. Default `auto`: on only at
-      exactly 2 substeps a frame, the one case measured; true or false in the rig wins."""
+      undoes it, as on the vehicle). Default `point_times`."""
 
     renders = True
     kept = {}  # its mount's prim path -> (lidar prim path, render product, annotator, ops)
@@ -224,8 +218,7 @@ class Lidar:
         self.pub, _ = ros.sensor_publisher(rig)
         self.pending = None
         self.latency = int(rig.isaac.get("latency_frames", 2))
-        self.substeps = FrameSubsteps(rig.isaac.get("frame_end_pose", "auto"))
-        self.substeps_logged = False
+        refuse_removed_lidar_keys(rig.isaac, rig.name)
         self.stamps = collections.deque(maxlen=self.latency + 1)  # the last frames' stamps
         self.deltas = collections.deque(maxlen=self.latency + 1)  # their phase turns (084e)
         aedt = self.point_format == "xyzircaedt"
@@ -244,10 +237,7 @@ class Lidar:
         from pxr import Gf
 
         after = _pose_after(vehicle, state, dt)
-        ahead = self.substeps.ahead()
-        written = after if ahead == 1 else _pose_after(vehicle, state, ahead * dt)
-        self.substeps.substep()
-        (x, y, z), q = compose(written, self.mount)  # the root
+        (x, y, z), q = compose(after, self.mount)  # the root
         self.clock += dt
         # the track is the sensor's motion only (its OmniLidar's, issue 167): the phase turn is
         # undone whole by unturn
@@ -276,13 +266,6 @@ class Lidar:
         if self.jitter:
             self.delta = self.jitter.next()
         self.frame_dt, self.frame_start = self.clock - self.frame_start, self.clock
-        self.substeps.frame()
-        if not self.substeps_logged and self.substeps.on is not None:
-            self.substeps_logged = True
-            log.info("lidar %s: frame_end_pose %s (%s; %s substeps a frame)", self.rig.name,
-                     "on" if self.substeps.on else "off",
-                     "auto" if self.substeps.frame_end == "auto" else "the rig's",
-                     self.substeps.n if self.substeps.n is not None else "not yet counted")
         if self.jitter and len(self.stamps) > 1:   # the first frame_dt includes the warm-up
             # one turn a frame is one turn a revolution only when a revolution is a frame
             rev = 1.0 / float(self.profile["rate_hz"])
