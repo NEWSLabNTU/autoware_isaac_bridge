@@ -101,3 +101,33 @@ def test_open_makes_the_directory_and_close_flushes():
                 accel_x=-1.0)
         t.close()
         assert len(path.read_text().splitlines()) == 1
+
+
+def test_the_frames_command_take_its_wall_time_stamp_and_arrivals():
+    # scensim issue 223: when the frame took its command (wall time), the taken Control's
+    # stamp and how many arrived since the last take, beside what the car then ran
+    buf = io.StringIO()
+    t = EcuTrace(buf)
+    t.take(1764590000.25, {"stamp_ns": 1_010_050_000_000, "acceleration": -4.0,
+                           "velocity": 0.0, "tire_angle": 0.0, "gear": 2, "arrived": 2})
+    t.substep(ecu())
+    t.frame(sim_time=10.05, stamp=1010.05, acceleration=-4.0, velocity=0.0, speed=5.0,
+            accel_x=-1.0)
+    (r,) = lines(buf)
+    assert r["take_wall"] == 1764590000.25
+    assert r["cmd_stamp"] == 1010.05 and r["cmd_arrived"] == 2
+
+
+def test_no_take_or_no_command_yet_is_null():
+    buf = io.StringIO()
+    t = EcuTrace(buf)
+    t.take(1764590000.0, None)          # before the first Control
+    t.substep(ecu())
+    t.frame(sim_time=0.05, stamp=1000.05, acceleration=None, velocity=None, speed=0.0,
+            accel_x=0.0)
+    t.substep(ecu())                     # a frame whose take was not handed in
+    t.frame(sim_time=0.1, stamp=1000.1, acceleration=None, velocity=None, speed=0.0,
+            accel_x=0.0)
+    a, b = lines(buf)
+    assert a["take_wall"] == 1764590000.0 and a["cmd_stamp"] is None and a["cmd_arrived"] is None
+    assert b["take_wall"] is None and b["cmd_stamp"] is None and b["cmd_arrived"] is None

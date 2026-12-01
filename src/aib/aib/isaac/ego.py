@@ -16,6 +16,7 @@ runner (`aib.runner`) -- owns the stage and the clock and calls, every frame:
 Lockstep, as acb follows CARLA's ticks: the commands that arrived before a frame drive it.
 """
 import logging
+import time
 
 from ..control import PreMotion, State
 from ..sensing import ground_truth
@@ -90,6 +91,8 @@ class Ego:
         self.ros.take_commands()
         if self.ros.profile == "autoware":  # which arrival applies (acb's rule, issue 204)
             self.pre_motion.take(self.ros.cmd_arrived, self.ros.cmd, self.state.velocity[0])
+        if self.trace is not None:  # scensim issue 223: when, and which Control, by the wall
+            self.trace.take(time.time(), self.ros.taken_command())
 
     def taken_command(self):
         """The command this frame runs (EgoRos.taken_command), or None."""

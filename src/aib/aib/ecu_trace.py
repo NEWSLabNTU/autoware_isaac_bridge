@@ -7,7 +7,10 @@ Each line: `sim_time`, `stamp` (s, the status reports' stamp), the request (`acc
 substep (`motor_torque`, `regen_force`, `friction_request`, `pressure`), and over the frame's
 substeps each ABS modulator's lowest factor (`abs_min`), the regen slip control's lowest
 (`regen_factor_min`) and whether ABS took the stop from regen (`abs_event`). A state the
-powertrain does not have (the ideal one, a control component) is null.
+powertrain does not have (the ideal one, a control component) is null. And (scensim issue 223)
+the frame's command take: its wall time (`take_wall`), the taken Control's stamp (`cmd_stamp`,
+s) and how many Controls arrived since the take before (`cmd_arrived`); null when the frame's
+take was not handed in, or before the first Control.
 """
 import json
 from pathlib import Path
@@ -33,6 +36,14 @@ class EcuTrace:
         self.abs_min = None
         self.regen_min = None
         self.abs_event = None
+        self.take_wall = None
+        self.taken = None
+
+    def take(self, wall, taken):
+        """The frame's command take (scensim issue 223): `time.time()` at it, and
+        EgoRos.taken_command() after it (None before the first Control)."""
+        self.take_wall = float(wall)
+        self.taken = taken
 
     def substep(self, ecu):
         """After one substep's `ecu.step`: its `debug` and its powertrain's `abs_event`."""
@@ -60,7 +71,9 @@ class EcuTrace:
                 "speed": speed, "accel_x": accel_x, "substeps": self.n,
                 **{k: list(v) if isinstance(v, tuple) else v for k, v in self.last.items()},
                 "abs_min": self.abs_min, "regen_factor_min": self.regen_min,
-                "abs_event": self.abs_event}
+                "abs_event": self.abs_event, "take_wall": self.take_wall,
+                "cmd_stamp": None if self.taken is None else self.taken["stamp_ns"] / 1e9,
+                "cmd_arrived": None if self.taken is None else self.taken["arrived"]}
         self.out.write(json.dumps(line) + "\n")
         self._fresh()
 
