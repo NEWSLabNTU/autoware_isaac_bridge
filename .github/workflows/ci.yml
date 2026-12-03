@@ -3,7 +3,7 @@
 # runs depends on the event, as in scensim's ci.yml and sim_vehicle_ecu's.
 #
 #   pull_request   the PR lane (`pr`), plain runners, no ROS: the generated files' staleness
-#                  check, the pure library's unit tests and pyflakes (`just check` without the
+#                  check, the pure library's unit tests and ruff F (`just check` without the
 #                  build), on the Pythons of the ROS releases we support (Humble 3.10, Jazzy 3.12)
 #   merge_group    the queue lane (`queue`): `colcon build` of the workspace at its deps/ pins
 #                  (autoware_sim_vehicle, sim_vehicle_spec) against Autoware 1.5.0, then the
@@ -53,14 +53,20 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Tools
-        run: python -m pip install -q pytest pyflakes pyyaml numpy
+        run: python -m pip install -q pytest pyyaml numpy "ruff==0.16.10"
       - name: Generated files up to date
         run: PYTHONPATH=src/aib python -m aib.gen --check
-      - name: Tests and pyflakes
+      - name: Tests and ruff F
         run: |
+          set -e
           start=$(date +%s)
           python -m pytest -q -p no:cacheprovider src/aib/test
-          python -m pyflakes src/aib
+          # ruff F (pyflakes) over this repository's own Python, at the version scensim's CI
+          # image pins; each submodule is linted in its own repository, so .gitmodules' paths
+          # are excluded, read here so that a new submodule cannot slip in or out of the list
+          subs=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | paste -sd, -)
+          test -n "$subs"
+          ruff check --isolated --select F --extend-exclude "$subs" --output-format github .
           echo "python ${{ matrix.python }}: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
 
   queue:

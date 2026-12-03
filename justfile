@@ -74,9 +74,13 @@ test-isaac:
     source "{{project}}/src/aib/scripts/isaac_env.sh"
     cd "{{project}}/src/aib/test" && python -m unittest -q
 
-# Lint the Python (pyflakes) and run the tests
+# Lint the Python (ruff F: pyflakes over the repository, deps/ excluded) and run the tests
 check: test
-    python3 -m pyflakes src/aib
+    #!/usr/bin/env bash
+    set -euo pipefail
+    subs=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | paste -sd, -)
+    test -n "$subs"
+    ruff check --isolated --select F --extend-exclude "$subs" .
 
 # Run one ego in an Isaac world, no scensim/SSv2 (Isaac's Python). Settings as name:=value:
 #   ego:=<yaml>      ego config (default src/aib/config/ego.yaml)
