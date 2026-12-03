@@ -68,9 +68,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     container:
-      # scensim's CI image (public; Autoware 1.5.0's packages the workspace names); `latest`
-      # once scensim's ci-image.yml has run on its main, until then scensim's branch ci-pr-lane
-      image: ghcr.io/newslabntu/scensim-ci:branch-ci-pr-lane
+      # scensim's CI image (public; Autoware 1.5.0's packages the workspace names), as
+      # scensim's ci-image.yml publishes it from its main
+      image: ghcr.io/newslabntu/scensim-ci:latest
       options: --init --user 1001
     steps:
       - uses: actions/checkout@v4
