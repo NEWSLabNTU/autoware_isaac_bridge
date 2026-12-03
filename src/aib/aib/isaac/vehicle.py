@@ -68,6 +68,7 @@ from sim_vehicle_ecu.signals import GEAR_DRIVE, GEAR_REVERSE, AckermannCommand  
 
 log = logging.getLogger("aib")
 from sim_vehicle_ecu import component as components  # noqa: E402
+from ..ecu_inputs import step_ecu  # noqa: E402 (sim_vehicle_ecu, put on the path above)
 
 GROUPS = "/World/vehicleCollisionGroups"
 PLATE_THICKNESS = 0.04  # m, the skid plate (its bottom is what counts)
@@ -160,6 +161,8 @@ class Vehicle:
         if not hasattr(component, "debug"):
             component.debug = {}  # what the recorder reads of the shipped ones
         self.ecu = component  # the name the hosts read (`debug`) and reset
+        # a host's listener for each step's ECU inputs (aib.ecu_inputs; a recorder, scensim #25)
+        self.ecu_inputs = None
         # the ground truth it declared, with each input's latency and noise (scensim 091)
         self.truth = tuple(getattr(component, "truth", ()))
         self.truth_feed = components.TruthFeed(self.truth, truth_settings, truth_seed)
@@ -441,7 +444,8 @@ class Vehicle:
             gear = GEAR_REVERSE if velocity < 0 else GEAR_DRIVE
         else:  # VescCommand: what moves the car is the component's alone (no release)
             request, velocity, gear = cmd, 0.0, GEAR_DRIVE
-        act = components.checked(self.ecu.step(request, self.sensors(state), dt))
+        act = components.checked(step_ecu(self.ecu, request, self.sensors(state), dt,
+                                          self.ecu_inputs))
         if coast:  # started at speed, no command applies yet (scensim issue 204)
             act = coasted(act)
         self.actuate(act, dt, state, velocity, gear)
