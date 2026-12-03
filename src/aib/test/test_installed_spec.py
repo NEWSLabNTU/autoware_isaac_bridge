@@ -1,9 +1,10 @@
 """Scensim issue 266: a rig names its spec by package (`sim_vehicle_spec/vehicles/<car>.yaml`),
 and aib found it only under its own checkout's `deps/`. An install that is not a symlink to a
 checkout (a plain `colcon build`, the release tarball) has no `deps/` beside aib's module, so
-an installed rig could not load. The spec is found through the installed package first (its
-share, by the ament index on AMENT_PREFIX_PATH), the checkout's `deps/` the fallback. Pure: the
-install is a temporary prefix laid out as colcon lays one out."""
+an installed rig could not load. Now the checkout's `deps/` comes first, as before (a workspace
+sourced on a checkout host must not hand the rig its own, older spec), then the installed
+package's share, found by the ament index on AMENT_PREFIX_PATH. Pure: the install is a
+temporary prefix laid out as colcon lays one out."""
 import os
 import shutil
 import tempfile
@@ -71,6 +72,16 @@ class InstalledSpec(unittest.TestCase):
         (deps / "sim_vehicle_spec/vehicles").mkdir(parents=True)
         shutil.copy(SPEC, deps / NAMED)
         with self.env(), mock.patch.object(rigmod, "DEPS", deps):
+            self.assertEqual(rigmod.spec_path(self.rig, NAMED), deps / NAMED)
+
+    def test_a_checkout_comes_before_a_sourced_install(self):
+        """A checkout host with another workspace sourced: its install may hold an older spec
+        (seen on a lab host: spec_hash 01b4d3f5 against the rig's 4087f140), so the checkout's
+        deps/, at aib's pins, wins."""
+        deps = self.tmp / "checkout/deps"
+        (deps / "sim_vehicle_spec/vehicles").mkdir(parents=True)
+        shutil.copy(SPEC, deps / NAMED)
+        with self.env(self.install), mock.patch.object(rigmod, "DEPS", deps):
             self.assertEqual(rigmod.spec_path(self.rig, NAMED), deps / NAMED)
 
     def test_a_path_beside_the_rig_still_wins(self):

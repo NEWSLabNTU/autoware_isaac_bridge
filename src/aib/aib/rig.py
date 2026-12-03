@@ -163,11 +163,35 @@ def _resolve(base, p):
     return p if Path(p).is_absolute() else str((Path(base) / p).resolve())
 
 
+def package_share(package):
+    """`<prefix>/share/<package>` of the first prefix on AMENT_PREFIX_PATH whose ament index
+    lists the package, as ament_index_python finds it, without importing it (Isaac's Python may
+    not have it); None when no prefix does."""
+    import os
+
+    for prefix in filter(None, os.environ.get("AMENT_PREFIX_PATH", "").split(os.pathsep)):
+        if (Path(prefix) / "share/ament_index/resource_index/packages" / package).is_file():
+            return Path(prefix) / "share" / package
+    return None
+
+
 def spec_path(rig_path, spec):
     """The file of the spec a rig names: absolute; relative to the rig (a vehicle kept in
-    another repository, `aib.gen --spec`); else relative to `deps/` (scensim's own specs)."""
+    another repository, `aib.gen --spec`); else `<package>/<path>`: under the checkout's
+    `deps/` (scensim's own specs, at the commits aib pins), else in the installed package's
+    share. Scensim issue 266: a copied install (a plain colcon build, the release tarball) has
+    no `deps/` beside this module. The checkout comes first so that a workspace sourced on a
+    checkout host (another, older install on AMENT_PREFIX_PATH) cannot hand it a stale spec."""
     p = Path(_resolve(Path(rig_path).parent, spec))
-    return p if p.is_file() else DEPS / spec
+    if p.is_file():
+        return p
+    if (DEPS / spec).is_file():
+        return DEPS / spec
+    package, _, rest = str(spec).partition("/")
+    share = package_share(package) if rest else None
+    if share is not None and (share / rest).is_file():
+        return share / rest
+    return DEPS / spec  # not found: the error names the checkout's path, as before
 
 
 def spec_doc(rig_path, spec, spec_hash):
