@@ -2,7 +2,7 @@
 
 A vehicle interface is the ego's ROS face for its stack. `autoware` is aib's own (`aib.ros`);
 the two here are for an `ackermann_msgs` stack, after f1tenth_system's `humble-devel` (its
-`jazzy-devel` has the same names; scensim's docs/design/roboracer-indoor-twin.md, 4 and 6):
+`jazzy-devel` has the same names; scensim's docs/design/components-and-stages.md, 4):
 
 | profile | takes | publishes |
 |---|---|---|
@@ -38,7 +38,7 @@ F1TENTH_LIMITS = {"duty_cycle": (0.0, 0.0), "current": (0.0, 100.0), "brake": (-
 # the driver's feasible ranges, which bound a user's limits (vesc_driver.cpp's CommandLimit)
 FEASIBLE = {"duty_cycle": (-1.0, 1.0), "servo": (0.0, 1.0)}
 # the fields of vesc_msgs/VescState a component's telemetry may set, by the names the design
-# gives them (docs/design/roboracer-indoor-twin.md 2.2) or the message's own
+# gives them (docs/design/components-and-stages.md 2.2) or the message's own
 TELEMETRY_FIELDS = {"erpm": "speed", "duty": "duty_cycle", "tachometer": "displacement",
                     "tachometer_abs": "distance_traveled"}
 STATE_FLOATS = ("temp_fet", "temp_motor", "current_motor", "current_input", "avg_id", "avg_iq",
