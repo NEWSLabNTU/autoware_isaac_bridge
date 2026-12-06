@@ -241,5 +241,5 @@ autoware *args:
     # Arguments roadmap 051 renamed are refused by name (ROS launch would drop them).
     "{{project}}/install/autoware_sim_profile/lib/autoware_sim_profile/check_launch_args" "$@" || exit 2
     export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-1}
-    exec play_launch launch --web-addr 0.0.0.0:${AIB_WEB_PORT:-8086} --log-dir play_log/ego \
+    exec play_launch launch --web-addr ${SCENSIM_WEB_HOST:-127.0.0.1}:${AIB_WEB_PORT:-8086} --log-dir play_log/ego \
         aib_launch isaac_simulator.launch.xml "$@"
