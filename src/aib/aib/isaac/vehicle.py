@@ -56,6 +56,7 @@ from ..control import (LANDED_MPS, SPAWN_DROP_S, SPAWN_SETTLE_S, Command, State,
                        start_velocity, truth_values, wheel_spin)
 from ..deps import use
 from ..interfaces import COMMANDS
+from ..fault import masked
 from ..frames import qconj, qmul, qrot
 from .. import physx_readback
 from ..params import G, VehicleParams, road_load
@@ -168,6 +169,8 @@ class Vehicle:
         self.truth_feed = components.TruthFeed(self.truth, truth_settings, truth_seed)
         self.map_origin = (0.0, 0.0, 0.0)  # the host's, for a declared pose
         self.t = 0.0  # since the last reset, s
+        self.faults = None    # the host's aib.fault.FaultGate (scensim #198), if any
+        self.fault_at = 0     # the sim ns of the step being applied, as the gate counts it
         self.brake_floor = float(getattr(component, "brake_floor", Calibration.brake_floor))
         self.driven = tuple(bool(d) for d in getattr(component, "driven", (True,) * 4))
         ensure_vehicle_scene(stage)
@@ -510,9 +513,12 @@ class Vehicle:
         if self.truth:
             truth = self.truth_feed(self.t, truth_values(state, self.wheel_states, self.truth,
                                                          self.map_origin))
-        return Sensors(tuple(w.rotation_speed for w in self.wheel_states),
-                       state.angular_velocity[2], state.acceleration[0], state.acceleration[1],
-                       truth)
+        s = Sensors(tuple(w.rotation_speed for w in self.wheel_states),
+                    state.angular_velocity[2], state.acceleration[0], state.acceleration[1],
+                    truth)
+        if self.faults is not None:   # a fault on one of the ECU's sensors (scensim #198)
+            s = masked(s, *self.faults.ecu_mask(self.fault_at))
+        return s
 
     def set_wheel_stiffness(self, i, lateral, longitudinal):
         """Wheel `i`'s tire stiffness from the next step on, as shares of the rig's: the lateral
