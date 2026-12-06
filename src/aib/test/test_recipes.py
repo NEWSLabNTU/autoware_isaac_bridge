@@ -33,3 +33,14 @@ class RecipesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WebHostTest(unittest.TestCase):
+    """scensim #179: the play_launch web UI binds loopback unless SCENSIM_WEB_HOST opens it."""
+
+    def test_every_web_ui_is_loopback_unless_opened(self):
+        lines = [ln for ln in JUSTFILE.read_text().splitlines() if "--web-addr" in ln and not ln.lstrip().startswith("#")]
+        self.assertTrue(lines)
+        for ln in lines:
+            self.assertIn("--web-addr ${SCENSIM_WEB_HOST:-127.0.0.1}:", ln)
+            self.assertNotRegex(ln, r"--web-addr\s+(0\.0\.0\.0|\*|\[::\])")
