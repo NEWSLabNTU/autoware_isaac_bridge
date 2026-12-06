@@ -151,6 +151,21 @@ The scan goes out once per frame, a whole revolution each time. A scanner faster
 frames (40 Hz under 20 Hz frames) is published at the frame rate. At 40 frames a second a
 40 Hz revolution splits across frames, so do not raise the frame rate to match it.
 
+### Sensor faults
+
+A scenario can make a sensor fail for a while (scensim's `scensim.fault`, scensim
+`docs/design/sensor-faults.md`), as on acb. The `isaac_vehicle` node serves
+`/scensim/vehicle/fault` (`sim_vehicle_interfaces/srv/Fault`) and publishes
+`/scensim/vehicle/fault_done` (one JSON object, `{"id", "sensor", "affected"}`) one second
+after a fault ends. A `sensor_dropout` asked for while the latest frame is at sim time t holds
+back what is stamped in (t, t + duration]: a rig sensor's messages (by its spec name: `top`,
+`camera6`, `imu`, `gnss`), the `velocity` or `steering` report, or, on a car that runs the
+shipped ECU, one of the ECU's own sensors (`ecu.wheel_speed.<fl|fr|rl|rr>`, `ecu.imu`), which it
+then misses at each physics step in the window; sim_vehicle_ecu's degraded mode follows (ESC
+and traction control off; ABS off on a missing wheel). The service needs
+`sim_vehicle_interfaces` built for Isaac's Python: `just build`, then `just setup`
+(`build_msgs.sh sim_vehicle_interfaces`); without it the node logs a warning and serves none.
+
 ### Time
 
 The ego stamps `/clock` and every message with `sim_ns = nanos(sim seconds) + BASE_NS`
