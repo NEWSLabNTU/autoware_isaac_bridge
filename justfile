@@ -12,9 +12,15 @@ isaac_root := env_var_or_default('ISAAC_ROOT', '')  # no default (csb 077 G75): 
 default:
     @just --list
 
-# One-time: Autoware's message packages rebuilt for Isaac's Python 3.12, and the setuptools check
+# One-time: Autoware's message packages rebuilt for Isaac's Python 3.12, sim_vehicle_interfaces
+# too (the sensor fault service, scensim #198; from this workspace's install: `just build`
+# first), and the setuptools check
 setup: _check-setuptools
     ISAAC_ROOT={{isaac_root}} src/aib/scripts/build_msgs.sh
+    @if [ -d install/sim_vehicle_interfaces ]; then \
+        ISAAC_ROOT={{isaac_root}} AUTOWARE_PREFIX=install/sim_vehicle_interfaces \
+            src/aib/scripts/build_msgs.sh sim_vehicle_interfaces; \
+    else echo "setup: no install/sim_vehicle_interfaces: just build, then just setup again (sensor faults)"; fi
 
 # Fail fast if a pip setuptools shadows the system one (59.6.0): colcon --symlink-install
 # runs `setup.py develop --editable`, which setuptools 80 removed.
