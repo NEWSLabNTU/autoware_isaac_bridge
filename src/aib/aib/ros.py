@@ -48,6 +48,10 @@ rebuilt for it (scripts/build_msgs.sh); nothing here is imported by the pure mod
 """
 import logging
 
+FAULT_SERVICE = "/scensim/vehicle/fault"
+FAULT_DONE = "/scensim/vehicle/fault_done"
+
+from .fault import FaultGate, Gated, done_json, stamp_ns
 from .control import Command, gear_from_command
 from .interfaces import interface_settings
 
@@ -98,6 +102,7 @@ class EgoRos:
         self.node = rclpy.create_node(node_name, context=self.ctx)
         self.executor = SingleThreadedExecutor(context=self.ctx)
         self.executor.add_node(self.node)
+        self._make_faults(rig)
         self.reliable = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.sensor_qos = qos_profile_sensor_data
         n, reliable = self.node, self.reliable
@@ -302,7 +307,49 @@ class EgoRos:
                 self._sensor_pubs[INS_TOPIC] = self.node.create_publisher(
                     self.m["GnssInsOrientationStamped"], INS_TOPIC, qos)
             info = self._sensor_pubs[INS_TOPIC]
-        return self._sensor_pubs[topic], info
+        main = Gated(self._sensor_pubs[topic], self.faults, s.name)
+        return main, None if info is None else Gated(info, self.faults, s.name)
+
+    def _make_faults(self, rig):
+        """Sensor faults (scensim #198): the gate, by the rig's sensor names, and its service
+        `/scensim/vehicle/fault` (sim_vehicle_interfaces/srv/Fault), with `fault_done`. Without
+        sim_vehicle_interfaces built for this Python (src/aib/scripts/build_msgs.sh) there is no
+        service, and scensim refuses a fault for want of one."""
+        names = [s.name for s in rig.sensors.values() if s.enabled] if rig is not None else []
+        self.faults = FaultGate(names)
+        self._fault_done = None
+        try:
+            from sim_vehicle_interfaces.srv import Fault
+            from std_msgs.msg import String
+        except ImportError as e:
+            log.warning("no sensor faults: sim_vehicle_interfaces is not built for this Python "
+                        "(src/aib/scripts/build_msgs.sh sim_vehicle_interfaces): %s", e)
+            return
+
+        def serve(req, ans):
+            ans.applied, ans.reason, ans.onset_sim_ns, ans.end_sim_ns = self.faults.request(
+                req.id, req.kind, req.sensor, req.duration_s)
+            if ans.applied:
+                log.info("fault %s %s on %s for %s s: from sim %d ns to %d ns (scensim #198)",
+                         req.id, req.kind, req.sensor, req.duration_s, ans.onset_sim_ns,
+                         ans.end_sim_ns)
+            else:
+                log.warning("fault %s refused: %s (scensim #198)", req.id, ans.reason)
+            return ans
+
+        self._fault_srv = self.node.create_service(Fault, FAULT_SERVICE, serve)
+        self._fault_done = self.node.create_publisher(String, FAULT_DONE, self.reliable)
+        self._String = String
+
+    def fault_frame(self, stamp):
+        """A world frame at `stamp`: the fault gate's clock, and the faults that ended out on
+        `fault_done`."""
+        self.faults.on_frame(stamp_ns(stamp))
+        for d in self.faults.take_done():
+            log.info("fault %s on %s ended: %d held back (scensim #198)", d["id"], d["sensor"],
+                     d["affected"])
+            if self._fault_done is not None:
+                self._fault_done.publish(self._String(data=done_json(d)))
 
     def reset(self):
         """A new ego starts from no command: standing, in drive."""
@@ -471,7 +518,7 @@ class EgoRos:
                 r.angular_velocity.x, r.angular_velocity.y, r.angular_velocity.z = gyro
                 r.orientation.w, r.orientation.x, r.orientation.y, r.orientation.z = q
                 raw.publish(r)
-            return send
+            return self._gated_send(rig, send)
         if self.profile == "ackermann":
             pub = self._publisher(m["Imu"], self._topic("/sensors/imu/raw"), self.reliable)
         else:
@@ -489,7 +536,14 @@ class EgoRos:
             msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = (
                 float(c) for c in acc)
             pub.publish(msg)
-        return send
+        # the default profile's publisher is gated already (sensor_publisher)
+        return self._gated_send(rig, send) if self.profile == "ackermann" else send
+
+    def _gated_send(self, rig, send):
+        def gated(reading, stamp):
+            if self.faults.allows(rig.name, stamp_ns(stamp)):
+                send(reading, stamp)
+        return gated
 
     def publish_status(self, state, stamp, wheel_speeds=None, driven=None):
         """The vehicle interface's status for one frame: Autoware's reports, the `ackermann`
@@ -507,11 +561,14 @@ class EgoRos:
         v.longitudinal_velocity = float(state.velocity[0])
         v.lateral_velocity = float(state.velocity[1])
         v.heading_rate = float(state.angular_velocity[2])
-        pub["velocity"].publish(v)
+        at = stamp_ns(stamp)
+        if self.faults.allows("velocity", at):
+            pub["velocity"].publish(v)
         st = m["SteeringReport"]()
         st.stamp = stamp
         st.steering_tire_angle = float(state.tire_angle)
-        pub["steering"].publish(st)
+        if self.faults.allows("steering", at):
+            pub["steering"].publish(st)
         g = m["GearReport"]()
         g.stamp = stamp
         g.report = self.cmd.gear

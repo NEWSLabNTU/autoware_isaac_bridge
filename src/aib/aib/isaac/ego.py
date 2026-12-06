@@ -21,7 +21,8 @@ import time
 from ..control import PreMotion, State
 from ..sensing import ground_truth
 from . import sensors as sensor_kinds
-from .vehicle import Vehicle
+from ..sim_time import sim_ns
+from .vehicle import Vehicle, components
 
 log = logging.getLogger("aib")
 
@@ -63,6 +64,9 @@ class Ego:
             if hasattr(s, "projector"):
                 s.projector = projector
             s.before_substep(self.vehicle, self.state, 0.0)
+        # sensor faults (scensim #198): the ECU's own sensors are faultable on the shipped ECU
+        ros.faults.ecu = isinstance(self.vehicle.ecu, components.EcuComponent)
+        self.vehicle.faults = ros.faults
         ros.reset()
 
     @property
@@ -110,6 +114,7 @@ class Ego:
         return why
 
     def before_substep(self, dt):
+        self.vehicle.fault_at = sim_ns(self.now + dt)   # this ECU step, as a fault counts it
         self.vehicle.apply(self.ros.command(self.now), dt, self.state,
                            coast=self.pre_motion.coasting)
         if self.trace is not None:
@@ -129,6 +134,7 @@ class Ego:
     def publish(self, sim_time, stamp):
         """Everything the stack gets for this frame but `/clock` (the host's), at `stamp`."""
         self.now = sim_time
+        self.ros.fault_frame(stamp)
         torques = getattr(self.vehicle, "torques", None)
         self.ros.telemetry = getattr(torques, "telemetry", None)
         ws = self.vehicle.wheel_states
