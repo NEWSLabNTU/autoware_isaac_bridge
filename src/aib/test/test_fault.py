@@ -100,3 +100,59 @@ def test_concurrent_publishers_count_every_drop_once():
         t.join()
     g.on_frame(BASE + 12_000_000_000)
     assert g.take_done()[0]["affected"] == 200
+
+
+# --- I2-I3: the gate in the publishing paths (EgoRos without ROS, as test_taken_command) ---------
+
+from collections import defaultdict  # noqa: E402
+
+from aib.ros import EgoRos  # noqa: E402
+
+
+class _Msgs(dict):
+    def __missing__(self, key):
+        return lambda: NS(header=NS())
+
+
+def _ros(gate):
+    r = EgoRos.__new__(EgoRos)
+    r.profile, r.faults, r.m = "autoware", gate, _Msgs()
+    r.cmd, r.turn, r.hazard = NS(gear=2), 1, 1
+    sent = defaultdict(list)
+    r.pub = defaultdict(lambda: None)
+    for k in ("velocity", "steering", "gear", "mode", "turn", "hazard"):
+        r.pub[k] = NS(publish=sent[k].append)
+    r._fault_done, r._String = NS(publish=sent["done"].append), lambda data: data
+    return r, sent
+
+
+def test_the_status_reports_are_held_back_in_their_window():
+    g = gate()
+    r, sent = _ros(g)
+    r.fault_frame(NS(sec=1000, nanosec=0))
+    assert g.request("f", "sensor_dropout", "velocity", 0.1)[0]
+    state = NS(velocity=(1.0, 0.0), angular_velocity=(0, 0, 0.0), tire_angle=0.0)
+    for k in range(4):
+        r.publish_status(state, NS(sec=1000, nanosec=k * FRAME))
+    assert len(sent["velocity"]) == 2 and len(sent["steering"]) == 4 and len(sent["gear"]) == 4
+
+
+def test_an_ended_fault_goes_out_on_fault_done():
+    g = gate()
+    r, sent = _ros(g)
+    r.fault_frame(NS(sec=1000, nanosec=0))
+    assert g.request("f", "sensor_dropout", "top", 0.1)[0]
+    g.allows("top", BASE + FRAME)
+    r.fault_frame(NS(sec=1002, nanosec=0))
+    assert [json.loads(d) for d in sent["done"]] == [{"id": "f", "sensor": "top",
+                                                       "affected": 1}]
+
+
+def test_the_ecu_misses_its_faulted_channels_at_its_steps():
+    from sim_vehicle_ecu import Sensors
+    s = Sensors((1.0, 2.0, 3.0, 4.0), 0.1, 0.2, 0.3)
+    assert fault.masked(s, (False,) * 4, False) is s
+    assert fault.masked(s, (True, False, False, False), False).wheel_speeds == (None, 2.0, 3.0, 4.0)
+    m = fault.masked(s, (False,) * 4, True)
+    assert (m.yaw_rate, m.accel_x, m.accel_y, m.wheel_speeds) == (None, None, None,
+                                                                  (1.0, 2.0, 3.0, 4.0))
