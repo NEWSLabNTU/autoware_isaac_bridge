@@ -156,3 +156,21 @@ def test_the_ecu_misses_its_faulted_channels_at_its_steps():
     m = fault.masked(s, (False,) * 4, True)
     assert (m.yaw_rate, m.accel_x, m.accel_y, m.wheel_speeds) == (None, None, None,
                                                                   (1.0, 2.0, 3.0, 4.0))
+
+
+# --- I0: sim_vehicle_interfaces for Isaac's Python ------------------------------------------------
+
+def test_build_msgs_finds_an_interface_packages_headers():
+    """The spike (scensim sensor-faults-plan.md section 0): build_msgs.sh put only
+    $PREFIX/include/*_msgs on the include path, and sim_vehicle_interfaces failed on its
+    fault__struct.h."""
+    from pathlib import Path
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "build_msgs.sh").read_text()
+    assert '"$PREFIX"/include/*_interfaces' in script
+
+
+def test_setup_builds_sim_vehicle_interfaces_for_isaac():
+    from pathlib import Path
+    just = (Path(__file__).resolve().parents[3] / "justfile").read_text()
+    setup = just.split("\nsetup:", 1)[1].split("\n\n", 1)[0]
+    assert "sim_vehicle_interfaces" in setup
