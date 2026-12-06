@@ -25,7 +25,8 @@ ISL=$I/venv/lib/python3.12/site-packages/isaacsim/exts/isaacsim.ros2.core/humble
 mkdir -p "$OUT/lib"
 inc=(-I"$PYINC" -I"$NPINC")
 for d in /opt/ros/humble/include/*_msgs /opt/ros/humble/include/*_interfaces \
-         /opt/ros/humble/include/rosidl_* /opt/ros/humble/include/rcutils "$PREFIX"/include/*_msgs; do
+         /opt/ros/humble/include/rosidl_* /opt/ros/humble/include/rcutils "$PREFIX"/include/*_msgs \
+         "$PREFIX"/include/*_interfaces; do
     inc+=(-I"$d")
 done
 # NDEBUG: the generated code asserts PyUnicode_IS_READY, which 3.12 no longer guarantees.
