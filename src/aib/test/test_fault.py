@@ -289,3 +289,120 @@ def test_the_service_passes_fault_srvs_value(monkeypatch):
     ans = served["cb"](NS(id="g", kind="brake_loss", sensor="brake", duration_s=1.0, value=2.0),
                        NS())
     assert not ans.applied and "2.0" in ans.reason
+
+
+# --- scensim #196, plan task I2: the window into the ECU's step, per 240 Hz step ----------------
+
+STEP = 1_000_000_000 // 240
+
+
+def _steps(n):
+    return [BASE + k * STEP for k in range(1, n)]
+
+
+def test_an_actuator_fault_reaches_exactly_its_windows_ecu_steps():
+    from aib.deps import use
+    use("sim_vehicle_ecu")
+    from sim_vehicle_ecu.signals import ActuatorFaults
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    assert g.actuator_faults(BASE + STEP) is None
+    assert g.request("d", "drive_loss", "drive", 1.5, 0.25)[0]
+    seen = [(at, g.actuator_faults(at)) for at in _steps(600)]
+    inside = [f for at, f in seen if f is not None]
+    assert all(BASE < at <= BASE + 1_500_000_000 for at, f in seen if f is not None)
+    assert len(inside) == 360
+    assert set(inside) == {ActuatorFaults(drive_factor=0.25)}
+    g.on_frame(BASE + 3_000_000_000)
+    assert g.take_done() == [{"id": "d", "sensor": "drive", "affected": 360}]
+
+
+def test_each_kind_gives_its_ecu_fault():
+    from aib.deps import use
+    use("sim_vehicle_ecu")
+    from sim_vehicle_ecu.signals import ActuatorFaults
+    nan = float("nan")
+    for kind, target, value, want in (
+            ("drive_loss", "drive", nan, ActuatorFaults(drive_factor=0.0)),
+            ("drive_stuck", "drive", nan, ActuatorFaults(drive_hold=True)),
+            ("brake_loss", "brake", 0.5, ActuatorFaults(brake_factor=(0.5,) * 4)),
+            ("brake_loss", "brake.front", nan, ActuatorFaults(brake_factor=(0, 0, 1, 1))),
+            ("brake_loss", "brake.rear", 0.1, ActuatorFaults(brake_factor=(1, 1, 0.1, 0.1))),
+            ("brake_loss", "brake.rl", 0.2, ActuatorFaults(brake_factor=(1, 1, 0.2, 1))),
+            ("steer_stuck", "steering", nan, ActuatorFaults(steer_hold=True)),
+            ("steer_assist_loss", "steering", nan, ActuatorFaults(steer_rate_factor=0.2)),
+            ("steer_assist_loss", "steering", 0.6, ActuatorFaults(steer_rate_factor=0.6))):
+        g = gate(ecu=True)
+        g.on_frame(BASE)
+        assert g.request("f", kind, target, 1.0, value)[0]
+        assert g.actuator_faults(BASE + STEP) == want, (kind, target)
+
+
+def test_faults_on_two_targets_combine_and_a_sensor_fault_is_not_one():
+    from aib.deps import use
+    use("sim_vehicle_ecu")
+    from sim_vehicle_ecu.signals import ActuatorFaults
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    assert g.request("s", "sensor_dropout", "ecu.imu", 1.0)[0]
+    assert g.actuator_faults(BASE + STEP) is None
+    assert g.request("d", "drive_stuck", "drive", 1.0, float("nan"))[0]
+    g.on_frame(BASE + 100 * STEP)
+    assert g.request("b", "brake_loss", "brake.fr", 1.0, 0.0)[0]
+    assert g.actuator_faults(BASE + 100 * STEP) == ActuatorFaults(drive_hold=True)
+    assert g.actuator_faults(BASE + 101 * STEP) == ActuatorFaults(drive_hold=True,
+                                                                  brake_factor=(1, 0, 1, 1))
+    assert g.actuator_faults(BASE + 241 * STEP) == ActuatorFaults(brake_factor=(1, 0, 1, 1))
+
+
+def test_step_ecu_hands_the_faults_to_the_ecu_and_none_is_the_plain_step():
+    from aib.ecu_inputs import step_ecu
+    calls = []
+    ecu = NS(step=lambda *a, **k: calls.append((a, k)))
+    step_ecu(ecu, "req", "sens", 0.1, None)
+    step_ecu(ecu, "req", "sens", 0.1, None, faults="F")
+    assert calls == [(("req", "sens", 0.1), {}), (("req", "sens", 0.1), {"faults": "F"})]
+
+
+def test_the_ecus_holds_are_on_exactly_for_the_windows_steps():
+    """drive_stuck and steer_stuck through the shipped ECU: held at the window's first step,
+    released at its first step after (sim_vehicle_ecu's own hold, the edges of plan E1)."""
+    from aib.deps import use
+    use("sim_vehicle_ecu")
+    from sim_vehicle_ecu import Calibration, Request, Sensors
+    from sim_vehicle_ecu.ecu import Ecu
+    from aib.ecu_inputs import step_ecu
+    g = gate(ecu=True)
+    ecu = Ecu(Calibration())
+    sens = Sensors((10.0,) * 4, 0.0, 0.0, 0.0)
+    dt = STEP / 1e9
+    held, angles = [], []
+    for k in range(1, 200):
+        at = BASE + k * STEP
+        if k == 60:   # asked while the world's frame is at the step before
+            g.on_frame(at - STEP)
+            assert g.request("d", "drive_stuck", "drive", 50 * STEP / 1e9, float("nan"))[0]
+            assert g.request("s", "steer_stuck", "steering", 50 * STEP / 1e9,
+                             float("nan"))[0]
+        req = Request(0.01 * k, 10.0, 0.002 * k)
+        step_ecu(ecu, req, sens, dt, None, faults=g.actuator_faults(at))
+        held.append(ecu.held_acceleration)
+        angles.append(ecu.tire_angle)
+    # step k is held[k - 1]: the window is steps 60..109
+    assert held[:59] == [None] * 59
+    assert held[59:109] == [0.01 * 60] * 50
+    assert held[109:] == [None] * 90
+    assert len(set(angles[58:109])) == 1          # held from step 60 at step 59's angle
+    assert angles[109] != angles[108]             # and moving again at step 110
+    g.on_frame(BASE + 400 * STEP)
+    assert sorted((d["sensor"], d["affected"]) for d in g.take_done()) == [("drive", 50),
+                                                                           ("steering", 50)]
+
+
+def test_the_vehicle_hands_the_gates_faults_to_its_ecu_step():
+    """Vehicle.apply (Isaac's; read, not run): the gate's faults at the step being applied."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "aib/isaac/vehicle.py").read_text()
+    apply = src.split("    def apply(", 1)[1].split("\n    def ", 1)[0]
+    assert "self.faults.actuator_faults(self.fault_at)" in apply
+    assert "faults=" in apply
