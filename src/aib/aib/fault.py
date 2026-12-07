@@ -17,7 +17,9 @@ circuit (`brake.front`, `brake.rear`) or a wheel (`brake.<fl|fr|rl|rr>`), `steer
 `steer_assist_loss` on `steering`, with Fault.srv's `value` (NaN: the kind's default). The same
 window, over what the ECU applies: at each of its physics steps in (t, t + duration] the gate
 gives sim_vehicle_ecu's ActuatorFaults, which the ECU's step takes (its holds start at the
-window's first step and end at the first step after it); `affected` counts those steps.
+window's first step and end at the first step after it); `affected` counts those steps. A kind
+that takes no value (sensor_dropout, drive_stuck, steer_stuck) ignores whatever `value` holds:
+an agent that does not send one leaves ROS's 0.0.
 """
 import json
 import math
@@ -96,8 +98,8 @@ class FaultGate:
             return refuse(f"duration {duration_s} s: a positive, finite sim time")
         if kind in ACTUATOR:
             return self._request_actuator(fault_id, kind, sensor, duration_s, value)
-        if not math.isnan(value):
-            return refuse(f"{kind} takes no value, not {value!r}")
+        # sensor_dropout takes no value and ignores whatever comes: an agent that does not send
+        # one leaves ROS's 0.0
         if sensor in ECU and not self.ecu:
             return refuse(f"{sensor}: this car does not run the shipped ECU (sim_vehicle_ecu), "
                           "whose sensors a fault names")
@@ -123,10 +125,7 @@ class FaultGate:
         targets, param = ACTUATOR[kind]
         if target not in targets:
             return refuse(f"{kind} has no target {target!r}; its targets: " + ", ".join(targets))
-        if param is None:
-            if not math.isnan(value):
-                return refuse(f"{kind} takes no value, not {value!r}")
-        else:
+        if param is not None:   # a kind without one ignores whatever value comes (ROS's 0.0)
             name, default, low, high, low_in = param
             if math.isnan(value):
                 value = default
