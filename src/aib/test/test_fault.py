@@ -234,10 +234,6 @@ def test_actuator_refusals_name_their_reason():
                                 ("steer_assist_loss", "steering", 1.0)):
         r = g.request("f", kind, target, 1.0, value)
         assert not r[0] and kind in r[1] and repr(value) in r[1], (kind, value, r)
-    for kind, target in (("drive_stuck", "drive"), ("steer_stuck", "steering"),
-                         ("sensor_dropout", "top")):
-        r = g.request("f", kind, target, 1.0, 0.5)
-        assert not r[0] and kind in r[1] and "no value" in r[1], (kind, r)
     assert "duration" in g.request("f", "drive_loss", "drive", 0.0, NAN)[1]
 
 
@@ -255,6 +251,27 @@ def test_a_second_fault_on_a_faulted_target_is_refused():
     assert g.request("h", "brake_loss", "brake.rear", 1.0, NAN)[0]
     # the steering report and the steering actuator are two names
     assert g.request("i", "sensor_dropout", "steering", 1.0)[0]
+
+
+def test_a_kind_without_a_value_ignores_whatever_value_comes():
+    """Until scensim sends Fault.srv's value, ROS fills it with 0.0: sensor_dropout, drive_stuck
+    and steer_stuck ignore it, whatever it holds."""
+    for kind, target, value in (("sensor_dropout", "top", 0.0), ("sensor_dropout", "imu", 0.5),
+                                ("sensor_dropout", "ecu.imu", math.inf),
+                                ("drive_stuck", "drive", 0.0), ("drive_stuck", "drive", 7.0),
+                                ("steer_stuck", "steering", 0.0),
+                                ("steer_stuck", "steering", -1.0)):
+        g = gate(ecu=True)
+        g.on_frame(BASE)
+        applied, reason, _, _ = g.request("f", kind, target, 1.0, value)
+        assert applied, (kind, value, reason)
+
+
+def test_a_sensor_dropout_with_value_zero_drops_as_before():
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    assert g.request("f", "sensor_dropout", "top", 1.0, 0.0)[0]
+    assert not g.allows("top", BASE + FRAME)
 
 
 def test_a_sensor_fault_takes_no_value_and_behaves_as_before():
