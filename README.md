@@ -166,6 +166,32 @@ and traction control off; ABS off on a missing wheel). The service needs
 `sim_vehicle_interfaces` built for Isaac's Python: `just build`, then `just setup`
 (`build_msgs.sh sim_vehicle_interfaces`); without it the node logs a warning and serves none.
 
+### Actuator faults
+
+On a car that runs the shipped ECU (sim_vehicle_ecu's `ideal` or `ev`), the same service makes
+an actuator fail for a while (scensim #196, scensim `docs/design/actuator-faults.md`). Fault.srv's
+`sensor` names the target and its `value` the kind's parameter, NaN for none or the default:
+
+| Kind | Target | Value | In the ECU |
+|---|---|---|---|
+| `drive_loss` | `drive` | remaining in [0, 1), default 0 | the drive unit's delivered torque, drive and regen, scaled |
+| `drive_stuck` | `drive` | none | the drive request held (a stuck accelerator); the brakes follow the live request |
+| `brake_loss` | `brake`, `brake.front`, `brake.rear`, `brake.<fl\|fr\|rl\|rr>` | remaining in [0, 1), default 0 | that circuit's friction brake torque scaled |
+| `steer_stuck` | `steering` | none | the tire angle held |
+| `steer_assist_loss` | `steering` | rate in (0, 1), default 0.2 | the steering's rate limit scaled (a slower actuator: there is no torque model) |
+
+A fault asked for while the latest frame is at sim time t covers the ECU's physics steps
+in (t, t + duration]: at each the gate hands sim_vehicle_ecu's `ActuatorFaults` to the ECU's step,
+whose own holds take the value at the window's first step and let go at the first step after,
+and whose degraded mode follows (a brake circuit lost: ESC off; a drive fault: traction control
+off). `fault_done` carries the target as `sensor` and the count of ECU steps as `affected`. On a
+car that runs its own control component an actuator fault is refused by name, as are an
+unknown kind or target, a value out of range or one a kind does not take, and a second fault on
+a target already faulted (a brake circuit sharing a wheel with a faulted one included). The
+`steering` target is the actuator; a `sensor_dropout` on `steering` is the report, and the two
+may run at once. Fault.srv's `value` is new: Isaac's bindings built before it lack the field,
+so rebuild them (`just build`, then `just setup`) after moving `deps/autoware_sim_vehicle`.
+
 ### Time
 
 The ego stamps `/clock` and every message with `sim_ns = nanos(sim seconds) + BASE_NS`
