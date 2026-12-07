@@ -2,6 +2,8 @@
 __import__("_paths")  # sys.path, for direct runs
 
 import json
+import math
+import sys
 import threading
 from types import SimpleNamespace as NS
 
@@ -174,3 +176,116 @@ def test_setup_builds_sim_vehicle_interfaces_for_isaac():
     just = (Path(__file__).resolve().parents[3] / "justfile").read_text()
     setup = just.split("\nsetup:", 1)[1].split("\n\n", 1)[0]
     assert "sim_vehicle_interfaces" in setup
+
+
+# --- scensim #196, plan task I1: the actuator kinds and targets on the shipped ECU ---------------
+
+NAN = float("nan")
+
+
+def test_the_actuator_kinds_are_taken_on_the_shipped_ecu():
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    for fid, kind, target, value in (("d", "drive_loss", "drive", 0.3),
+                                     ("b", "brake_loss", "brake.front", 0.0),
+                                     ("s", "steer_assist_loss", "steering", 0.5)):
+        applied, reason, onset, end = g.request(fid, kind, target, 1.0, value)
+        assert applied, reason
+        assert (onset, end) == (BASE, BASE + 1_000_000_000)
+    assert g.targets() == ["brake", "brake.fl", "brake.fr", "brake.front", "brake.rear",
+                           "brake.rl", "brake.rr", "drive", "steering"]
+
+
+def test_every_kind_and_brake_circuit_is_taken():
+    for kind, target, value in (("drive_loss", "drive", NAN), ("drive_stuck", "drive", NAN),
+                                ("brake_loss", "brake", NAN), ("brake_loss", "brake.rear", 0.5),
+                                ("brake_loss", "brake.fl", 0.0), ("brake_loss", "brake.fr", 0.9),
+                                ("brake_loss", "brake.rl", NAN), ("brake_loss", "brake.rr", NAN),
+                                ("steer_stuck", "steering", NAN),
+                                ("steer_assist_loss", "steering", NAN)):
+        g = gate(ecu=True)
+        g.on_frame(BASE)
+        applied, reason, _, _ = g.request("f", kind, target, 1.0, value)
+        assert applied, (kind, target, reason)
+
+
+def test_actuator_faults_are_refused_by_name_without_the_shipped_ecu():
+    g = fault.FaultGate(SENSORS, ecu=False)
+    g.on_frame(BASE)
+    for kind, target in (("drive_loss", "drive"), ("brake_loss", "brake"),
+                         ("steer_stuck", "steering")):
+        applied, reason, _, _ = g.request("f", kind, target, 1.0, NAN)
+        assert not applied
+        assert kind in reason and "shipped ECU" in reason, reason
+
+
+def test_actuator_refusals_name_their_reason():
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    r = g.request("f", "drive_melt", "drive", 1.0, NAN)[1]
+    assert all(k in r for k in ("drive_melt", "sensor_dropout", "drive_loss", "drive_stuck",
+                                "brake_loss", "steer_stuck", "steer_assist_loss")), r
+    r = g.request("f", "brake_loss", "brake.middle", 1.0, NAN)[1]
+    assert "brake.middle" in r and "brake.front" in r and "brake.rr" in r, r
+    assert "steering" in g.request("f", "drive_loss", "steering", 1.0, NAN)[1]
+    for kind, target, value in (("drive_loss", "drive", 1.0), ("drive_loss", "drive", -0.1),
+                                ("brake_loss", "brake", 1.5), ("brake_loss", "brake", math.inf),
+                                ("steer_assist_loss", "steering", 0.0),
+                                ("steer_assist_loss", "steering", 1.0)):
+        r = g.request("f", kind, target, 1.0, value)
+        assert not r[0] and kind in r[1] and repr(value) in r[1], (kind, value, r)
+    for kind, target in (("drive_stuck", "drive"), ("steer_stuck", "steering"),
+                         ("sensor_dropout", "top")):
+        r = g.request("f", kind, target, 1.0, 0.5)
+        assert not r[0] and kind in r[1] and "no value" in r[1], (kind, r)
+    assert "duration" in g.request("f", "drive_loss", "drive", 0.0, NAN)[1]
+
+
+def test_a_second_fault_on_a_faulted_target_is_refused():
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    assert g.request("a", "drive_loss", "drive", 1.0, 0.5)[0]
+    assert "already faulted (fault a)" in g.request("b", "drive_stuck", "drive", 1.0, NAN)[1]
+    assert g.request("c", "steer_stuck", "steering", 1.0, NAN)[0]
+    assert "already faulted" in g.request("d", "steer_assist_loss", "steering", 1.0, NAN)[1]
+    assert g.request("e", "brake_loss", "brake.front", 1.0, NAN)[0]
+    # a circuit sharing a wheel with a faulted one is that target faulted again
+    assert "already faulted (fault e)" in g.request("f", "brake_loss", "brake.fl", 1.0, NAN)[1]
+    assert "already faulted (fault e)" in g.request("g", "brake_loss", "brake", 1.0, NAN)[1]
+    assert g.request("h", "brake_loss", "brake.rear", 1.0, NAN)[0]
+    # the steering report and the steering actuator are two names
+    assert g.request("i", "sensor_dropout", "steering", 1.0)[0]
+
+
+def test_a_sensor_fault_takes_no_value_and_behaves_as_before():
+    g = gate(ecu=True)
+    g.on_frame(BASE)
+    assert g.request("f", "sensor_dropout", "top", 1.0, NAN)[0]
+    assert not g.allows("top", BASE + FRAME)
+
+
+def test_the_service_passes_fault_srvs_value(monkeypatch):
+    """ros.py's Fault service hands the request's `value` to the gate (Fault.srv, scensim #196)."""
+    import types
+    srv = types.ModuleType("sim_vehicle_interfaces.srv")
+    srv.Fault = object
+    msg = types.ModuleType("std_msgs.msg")
+    msg.String = lambda data: data
+    for name, mod in (("sim_vehicle_interfaces", types.ModuleType("sim_vehicle_interfaces")),
+                      ("sim_vehicle_interfaces.srv", srv), ("std_msgs", types.ModuleType("std_msgs")),
+                      ("std_msgs.msg", msg)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    served = {}
+    r = EgoRos.__new__(EgoRos)
+    r.reliable = None
+    r.node = NS(create_service=lambda t, name, cb: served.setdefault("cb", cb),
+                create_publisher=lambda *a: None)
+    r._make_faults(None)
+    r.faults.ecu = True
+    r.fault_frame(NS(sec=1000, nanosec=0))
+    ans = served["cb"](NS(id="f", kind="drive_loss", sensor="drive", duration_s=1.0, value=0.25),
+                       NS())
+    assert ans.applied, ans.reason
+    ans = served["cb"](NS(id="g", kind="brake_loss", sensor="brake", duration_s=1.0, value=2.0),
+                       NS())
+    assert not ans.applied and "2.0" in ans.reason
