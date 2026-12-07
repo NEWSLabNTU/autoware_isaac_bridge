@@ -170,7 +170,9 @@ and traction control off; ABS off on a missing wheel). The service needs
 
 On a car that runs the shipped ECU (sim_vehicle_ecu's `ideal` or `ev`), the same service makes
 an actuator fail for a while (scensim #196, scensim `docs/design/actuator-faults.md`). Fault.srv's
-`sensor` names the target and its `value` the kind's parameter, NaN for none or the default:
+`sensor` names the target and its `value` the kind's parameter, NaN for the default. A kind
+that takes none (`drive_stuck`, `steer_stuck`, `sensor_dropout`) ignores whatever `value` holds:
+an agent that does not send it leaves ROS's 0.0.
 
 | Kind | Target | Value | In the ECU |
 |---|---|---|---|
@@ -186,7 +188,7 @@ whose own holds take the value at the window's first step and let go at the firs
 and whose degraded mode follows (a brake circuit lost: ESC off; a drive fault: traction control
 off). `fault_done` carries the target as `sensor` and the count of ECU steps as `affected`. On a
 car that runs its own control component an actuator fault is refused by name, as are an
-unknown kind or target, a value out of range or one a kind does not take, and a second fault on
+unknown kind or target, a value out of range, and a second fault on
 a target already faulted (a brake circuit sharing a wheel with a faulted one included). The
 `steering` target is the actuator; a `sensor_dropout` on `steering` is the report, and the two
 may run at once. Fault.srv's `value` is new: Isaac's bindings built before it lack the field,
