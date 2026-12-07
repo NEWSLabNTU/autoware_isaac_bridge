@@ -64,7 +64,8 @@ class Ego:
             if hasattr(s, "projector"):
                 s.projector = projector
             s.before_substep(self.vehicle, self.state, 0.0)
-        # sensor faults (scensim #198): the ECU's own sensors are faultable on the shipped ECU
+        # faults: the ECU's own sensors (scensim #198) and the actuators (#196) are faultable on
+        # the shipped ECU
         ros.faults.ecu = isinstance(self.vehicle.ecu, components.EcuComponent)
         self.vehicle.faults = ros.faults
         ros.reset()

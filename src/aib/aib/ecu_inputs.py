@@ -12,11 +12,15 @@ KINDS = {"autoware": Request, "ackermann": AckermannCommand, "vesc": VescCommand
 _NAMES = {cls: name for name, cls in KINDS.items()}
 
 
-def step_ecu(ecu, request, sensors, dt, listener=None):
-    """`ecu.step(request, sensors, dt)`, the listener told first."""
+def step_ecu(ecu, request, sensors, dt, listener=None, faults=None):
+    """`ecu.step(request, sensors, dt)`, the listener told first. `faults`: the actuator faults
+    in force this step (sim_vehicle_ecu's ActuatorFaults, scensim #196), handed to the step;
+    None: the plain step, as a component without actuator faults takes it."""
     if listener is not None:
         listener(request, sensors, dt)
-    return ecu.step(request, sensors, dt)
+    if faults is None:
+        return ecu.step(request, sensors, dt)
+    return ecu.step(request, sensors, dt, faults=faults)
 
 
 def to_json(request, sensors, dt):

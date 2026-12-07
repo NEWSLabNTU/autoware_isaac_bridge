@@ -311,8 +311,9 @@ class EgoRos:
         return main, None if info is None else Gated(info, self.faults, s.name)
 
     def _make_faults(self, rig):
-        """Sensor faults (scensim #198): the gate, by the rig's sensor names, and its service
-        `/scensim/vehicle/fault` (sim_vehicle_interfaces/srv/Fault), with `fault_done`. Without
+        """Sensor faults (scensim #198) and actuator faults (#196): the gate, by the rig's sensor
+        names, and its service `/scensim/vehicle/fault` (sim_vehicle_interfaces/srv/Fault, whose
+        `value` the actuator kinds take), with `fault_done`. Without
         sim_vehicle_interfaces built for this Python (src/aib/scripts/build_msgs.sh) there is no
         service, and scensim refuses a fault for want of one."""
         names = [s.name for s in rig.sensors.values() if s.enabled] if rig is not None else []
@@ -328,11 +329,11 @@ class EgoRos:
 
         def serve(req, ans):
             ans.applied, ans.reason, ans.onset_sim_ns, ans.end_sim_ns = self.faults.request(
-                req.id, req.kind, req.sensor, req.duration_s)
+                req.id, req.kind, req.sensor, req.duration_s, req.value)
             if ans.applied:
-                log.info("fault %s %s on %s for %s s: from sim %d ns to %d ns (scensim #198)",
-                         req.id, req.kind, req.sensor, req.duration_s, ans.onset_sim_ns,
-                         ans.end_sim_ns)
+                log.info("fault %s %s on %s (value %s) for %s s: from sim %d ns to %d ns "
+                         "(scensim #198, #196)", req.id, req.kind, req.sensor, req.value,
+                         req.duration_s, ans.onset_sim_ns, ans.end_sim_ns)
             else:
                 log.warning("fault %s refused: %s (scensim #198)", req.id, ans.reason)
             return ans
