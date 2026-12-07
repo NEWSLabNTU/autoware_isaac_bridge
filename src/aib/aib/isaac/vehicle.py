@@ -447,8 +447,11 @@ class Vehicle:
             gear = GEAR_REVERSE if velocity < 0 else GEAR_DRIVE
         else:  # VescCommand: what moves the car is the component's alone (no release)
             request, velocity, gear = cmd, 0.0, GEAR_DRIVE
-        act = components.checked(step_ecu(self.ecu, request, self.sensors(state), dt,
-                                          self.ecu_inputs))
+        sensors = self.sensors(state)
+        # an actuator fault in force at this step (scensim #196): into the ECU's own step
+        faults = None if self.faults is None else self.faults.actuator_faults(self.fault_at)
+        act = components.checked(step_ecu(self.ecu, request, sensors, dt, self.ecu_inputs,
+                                          faults=faults))
         if coast:  # started at speed, no command applies yet (scensim issue 204)
             act = coasted(act)
         self.actuate(act, dt, state, velocity, gear)
