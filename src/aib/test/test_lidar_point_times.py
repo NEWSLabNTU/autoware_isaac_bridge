@@ -78,7 +78,7 @@ class RenderTimesTest(unittest.TestCase):
     def setUp(self):
         xyz = [(10.0, 0.0, 0.0), (10.0, 0.0, 0.0)]
         ts = [int(5.000e9), int(5.050e9)]
-        self.msg = _lidar(xyz, ts)._msg("RENDER_STAMP", 0.0)
+        self.msg = _lidar(xyz, ts)._msg("RENDER_STAMP")
         self.rec = _points(self.msg)
 
     def test_the_header_is_the_render_frames_stamp(self):
