@@ -274,12 +274,12 @@ class Lidar:
                     f"lidar {self.rig.name}: phase_jitter needs one revolution a frame; the "
                     f"profile turns in {rev * 1e3:.3f} ms, a frame is {self.frame_dt * 1e3:.3f} ms")
         # the data read now was rendered `latency` frames ago: until then there is no stamp for it
-        self.pending = (self._msg(self.stamps[0], sim_time - self.clock)
+        self.pending = (self._msg(self.stamps[0])
                         if len(self.stamps) > self.latency else None)
 
-    def _msg(self, stamp, to_sim):
+    def _msg(self, stamp):
         """The scan the annotator holds, or None (nothing yet, or `publish: scan` and this
-        revolution already sent). `to_sim`: the host's sim time less the world's clock."""
+        revolution already sent), stamped `stamp`, the render frame's."""
         import numpy as np
 
         d = self.annotator.get_data()
@@ -316,12 +316,16 @@ class Lidar:
                 log.info("lidar %s: %d points a revolution over %.1f ms, first at world %.3f s "
                          "(clock %.3f s)", self.rig.name, n_pts, int(offsets.max()) * 1e-6,
                          t0 * 1e-9, self.clock)
-            stamp = self.ros.stamp(t0 * 1e-9 + to_sim)
+            # The annotator's times are the read frame's, `latency` frames after the render
+            # (scensim #43): the header stays the render frame's `stamp`, and each point fires
+            # at the render's time plus its offset within the revolution (the revolution
+            # starts at the render, doc-185's probe C). scensim #46's render lag, (n - 1)
+            # substeps, is lived with (the user, 2026-12-01) and not re-based here.
+            t_ref = self.clock - self.latency * self.frame_dt
             if self.distort and len(self.track) > 1:
-                # rendered from the pose `latency` frames back; fired over the revolution
-                t_ref = self.clock - self.latency * self.frame_dt
+                # rendered from the pose at t_ref; fired over the revolution from there
                 tr = list(self.track)
-                xyz = motion_distort(xyz, ts.astype(np.float64) * 1e-9, t_ref,
+                xyz = motion_distort(xyz, t_ref + offsets.astype(np.float64) * 1e-9, t_ref,
                                      [a for a, _, _ in tr], [b for _, b, _ in tr],
                                      [c for _, _, c in tr])
         inten = info.get("intensity")
