@@ -1,4 +1,4 @@
-# Generated from sim_vehicle_spec/vehicles/nissan_micra.yaml (spec_hash e1337447a384b9a5709f5a0449e2999f4ec6f5d19a9dfa7f55b1a8f595a0e278) by aib.gen (autoware_isaac_bridge `just generate`): do not edit; change the spec and regenerate.
+# Generated from sim_vehicle_spec/vehicles/nissan_micra.yaml (spec_hash f664e1b9c964fb7b42f35e492f646ff2aaf8ad5cc7576e7a4199a7f335a327c8) by aib.gen (autoware_isaac_bridge `just generate`): do not edit; change the spec and regenerate.
 # The Isaac rig: what aib builds the PhysX vehicle and its sensors from (aib.rig).
 # Sensor transforms are base_link -> link, translation in m, quaternion w x y z.
 spec: sim_vehicle_spec/vehicles/nissan_micra.yaml
@@ -8,12 +8,12 @@ description: Nissan Micra K13 1.2 (985 kg, 59 kW front drive fitted in the ev mo
 assumptions: [brakes, brakes.dead_time, brakes.time_constant, carla.physics, geometry.max_steer_angle,
   inertia.com_front_fraction, inertia.com_height, inertia.inertia_box, powertrain.motor_time_constant,
   resistance.frontal_area, resistance.rolling_coefficient, sensor_kit, suspension, tires, wheels.mass]
-spec_hash: e1337447a384b9a5709f5a0449e2999f4ec6f5d19a9dfa7f55b1a8f595a0e278
-isaac_physics_hash: 853de92bcce72aa87e1f357830a0e963cda2f8c3f5963b370e4d014b0f85400d
+spec_hash: f664e1b9c964fb7b42f35e492f646ff2aaf8ad5cc7576e7a4199a7f335a327c8
+isaac_physics_hash: fe9333d17533c47f392e201307a401cb4f6cbc6c7b900f3cb7ec1c67ff73aa80
 body:
   catalogue_model: vehicle.nissan.micra
-  box_center: [1.317, 0.0, 0.766]
-  box_dims: [3.634, 1.845, 1.532]
+  box_center: [1.317, 0.0, 0.7505]
+  box_dims: [3.634, 1.845, 1.501]
 vehicle:
   model: vehicle.nissan.micra
   wheel_base: 2.49

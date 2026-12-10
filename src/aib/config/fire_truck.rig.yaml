@@ -1,4 +1,4 @@
-# Generated from sim_vehicle_spec/vehicles/fire_truck.yaml (spec_hash 21ae5fb0d24b2664babe1392097b9c05d4a98b3444d46e24ed6a6ae9fa02ade9) by aib.gen (autoware_isaac_bridge `just generate`): do not edit; change the spec and regenerate.
+# Generated from sim_vehicle_spec/vehicles/fire_truck.yaml (spec_hash 70b5603b0e9b9584ad1e15f75d0862e4b1157c039062cf70bbcd035e5f1ce6a4) by aib.gen (autoware_isaac_bridge `just generate`): do not edit; change the spec and regenerate.
 # The Isaac rig: what aib builds the PhysX vehicle and its sensors from (aib.rig).
 # Sensor transforms are base_link -> link, translation in m, quaternion w x y z.
 spec: sim_vehicle_spec/vehicles/fire_truck.yaml
@@ -8,16 +8,16 @@ description: Single-rear-axle pumper, loaded (20 t, 450 hp diesel and automatic 
 assumptions: [brakes, brakes.dead_time, brakes.time_constant, carla.physics, geometry.max_steer_angle,
   inertia.com_front_fraction, inertia.com_height, inertia.inertia_box, inertia.mass, powertrain.motor_time_constant,
   resistance, sensor_kit, suspension, tires, wheels.mass]
-spec_hash: 21ae5fb0d24b2664babe1392097b9c05d4a98b3444d46e24ed6a6ae9fa02ade9
-isaac_physics_hash: f2f13cd2f86df57d3892b5f57cb974c963926f768145179d19d7a37f71ad4e32
+spec_hash: 70b5603b0e9b9584ad1e15f75d0862e4b1157c039062cf70bbcd035e5f1ce6a4
+isaac_physics_hash: 3d467b5ab2dbd26771f5e7b1ad4f821b8a95ffff5543012d6992d6d7c61d3a38
 body:
   catalogue_model: vehicle.carlamotors.firetruck
   box_center: [2.425, 0.0, 1.9135]
-  box_dims: [8.468, 3.381, 3.827]
+  box_dims: [8.468, 2.891, 3.827]
 vehicle:
   model: vehicle.carlamotors.firetruck
   wheel_base: 4.995
-  wheel_tread: 2.383
+  wheel_tread: 2.022
   wheel_radius: 0.57
   wheel_width: 0.44
   max_steer_angle: 0.65
