@@ -1,0 +1,60 @@
+# Generated from sim_vehicle_spec/vehicles/nissan_micra.yaml (spec_hash e1337447a384b9a5709f5a0449e2999f4ec6f5d19a9dfa7f55b1a8f595a0e278) by aib.gen (autoware_isaac_bridge `just generate`): do not edit; change the spec and regenerate.
+# The Isaac rig: what aib builds the PhysX vehicle and its sensors from (aib.rig).
+# Sensor transforms are base_link -> link, translation in m, quaternion w x y z.
+spec: sim_vehicle_spec/vehicles/nissan_micra.yaml
+name: nissan_micra
+description: Nissan Micra K13 1.2 (985 kg, 59 kW front drive fitted in the ev model, ABS) on the CARLA
+  vehicle.nissan.micra body
+assumptions: [brakes, brakes.dead_time, brakes.time_constant, carla.physics, geometry.max_steer_angle,
+  inertia.com_front_fraction, inertia.com_height, inertia.inertia_box, powertrain.motor_time_constant,
+  resistance.frontal_area, resistance.rolling_coefficient, sensor_kit, suspension, tires, wheels.mass]
+spec_hash: e1337447a384b9a5709f5a0449e2999f4ec6f5d19a9dfa7f55b1a8f595a0e278
+isaac_physics_hash: 853de92bcce72aa87e1f357830a0e963cda2f8c3f5963b370e4d014b0f85400d
+body:
+  catalogue_model: vehicle.nissan.micra
+  box_center: [1.317, 0.0, 0.766]
+  box_dims: [3.634, 1.845, 1.532]
+vehicle:
+  model: vehicle.nissan.micra
+  wheel_base: 2.49
+  wheel_tread: 1.401
+  wheel_radius: 0.34
+  wheel_width: 0.237
+  max_steer_angle: 0.56
+  mass: 985.0
+  com: [1.5438, 0.0, 0.55]
+  inertia_box: [3.63, 1.66, 1.5]
+  wheel_mass: 14.0
+  wheel_damping_rate: 0.25
+  tire_friction: 1.0
+  lat_stiff_max_load: 2.0
+  lat_stiff_value: 17.0
+  long_stiff_value: 2462.5
+  friction_vs_slip:
+  - [0.0, 1.0]
+  - [0.1, 1.0]
+  - [1.0, 0.8]
+  rolling_coefficient: 0.011
+  drag_coefficient: 0.33
+  frontal_area: 2.05
+  air_density: 1.2
+  ackermann: true
+  suspension_frequency: 1.5
+  suspension_damping_ratio: 0.4
+  suspension_travel: 0.18
+  wheel_query: raycast
+  physx_travel: 0.0
+  bump_stop: 0.06
+  bump_rate: 0.0
+  bump_damping: 0.5
+  physx_substeps: 8
+  substep_threshold_speed: 5.0
+  min_active_slip_denominator: 1.0
+  min_passive_slip_denominator: 1.0
+  min_lateral_slip_denominator: 0.1
+  sticky_tire_threshold_speed: 0.2
+  sticky_tire_threshold_time: 1.0
+  longitudinal_sticky_tire_damping: 200.0
+  lateral_sticky_tire_damping: 3200.0
+  release_torque: 1.0
+sensors: {}

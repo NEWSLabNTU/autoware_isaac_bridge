@@ -1,0 +1,60 @@
+# Generated from sim_vehicle_spec/vehicles/fire_truck.yaml (spec_hash 21ae5fb0d24b2664babe1392097b9c05d4a98b3444d46e24ed6a6ae9fa02ade9) by aib.gen (autoware_isaac_bridge `just generate`): do not edit; change the spec and regenerate.
+# The Isaac rig: what aib builds the PhysX vehicle and its sensors from (aib.rig).
+# Sensor transforms are base_link -> link, translation in m, quaternion w x y z.
+spec: sim_vehicle_spec/vehicles/fire_truck.yaml
+name: fire_truck
+description: Single-rear-axle pumper, loaded (20 t, 450 hp diesel and automatic fitted in the ev model,
+  air brakes, ABS) on the CARLA vehicle.carlamotors.firetruck body
+assumptions: [brakes, brakes.dead_time, brakes.time_constant, carla.physics, geometry.max_steer_angle,
+  inertia.com_front_fraction, inertia.com_height, inertia.inertia_box, inertia.mass, powertrain.motor_time_constant,
+  resistance, sensor_kit, suspension, tires, wheels.mass]
+spec_hash: 21ae5fb0d24b2664babe1392097b9c05d4a98b3444d46e24ed6a6ae9fa02ade9
+isaac_physics_hash: f2f13cd2f86df57d3892b5f57cb974c963926f768145179d19d7a37f71ad4e32
+body:
+  catalogue_model: vehicle.carlamotors.firetruck
+  box_center: [2.425, 0.0, 1.9135]
+  box_dims: [8.468, 3.381, 3.827]
+vehicle:
+  model: vehicle.carlamotors.firetruck
+  wheel_base: 4.995
+  wheel_tread: 2.383
+  wheel_radius: 0.57
+  wheel_width: 0.44
+  max_steer_angle: 0.65
+  mass: 20000.0
+  com: [1.998, 0.0, 1.4]
+  inertia_box: [8.47, 2.5, 3.05]
+  wheel_mass: 120.0
+  wheel_damping_rate: 0.25
+  tire_friction: 1.0
+  lat_stiff_max_load: 2.0
+  lat_stiff_value: 17.0
+  long_stiff_value: 50000.0
+  friction_vs_slip:
+  - [0.0, 1.0]
+  - [0.1, 1.0]
+  - [1.0, 0.8]
+  rolling_coefficient: 0.007
+  drag_coefficient: 0.8
+  frontal_area: 7.6
+  air_density: 1.2
+  ackermann: true
+  suspension_frequency: 1.8
+  suspension_damping_ratio: 0.3
+  suspension_travel: 0.15
+  wheel_query: raycast
+  physx_travel: 0.0
+  bump_stop: 0.06
+  bump_rate: 0.0
+  bump_damping: 0.5
+  physx_substeps: 8
+  substep_threshold_speed: 5.0
+  min_active_slip_denominator: 1.0
+  min_passive_slip_denominator: 1.0
+  min_lateral_slip_denominator: 0.1
+  sticky_tire_threshold_speed: 0.2
+  sticky_tire_threshold_time: 1.0
+  longitudinal_sticky_tire_damping: 200.0
+  lateral_sticky_tire_damping: 3200.0
+  release_torque: 1.0
+sensors: {}
