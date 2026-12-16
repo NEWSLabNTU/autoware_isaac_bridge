@@ -102,9 +102,10 @@ class EgoRos:
         self.node = rclpy.create_node(node_name, context=self.ctx)
         self.executor = SingleThreadedExecutor(context=self.ctx)
         self.executor.add_node(self.node)
-        self._make_faults(rig)
+        # the profiles first: _make_faults' fault_done publisher is reliable (scensim #337)
         self.reliable = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.sensor_qos = qos_profile_sensor_data
+        self._make_faults(rig)
         n, reliable = self.node, self.reliable
         self.interface = interface_settings(vehicle_interface)
         self.profile = self.interface["profile"]
