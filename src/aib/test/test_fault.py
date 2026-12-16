@@ -423,3 +423,33 @@ def test_the_vehicle_hands_the_gates_faults_to_its_ecu_step():
     apply = src.split("    def apply(", 1)[1].split("\n    def ", 1)[0]
     assert "self.faults.actuator_faults(self.fault_at)" in apply
     assert "faults=" in apply
+
+
+# --- scensim #337: EgoRos builds with the fault service on ----------------------------------
+
+ROS_MODULES = ("rclpy", "rclpy.context", "rclpy.executors", "rclpy.qos",
+               "autoware_control_msgs", "autoware_control_msgs.msg",
+               "autoware_vehicle_msgs", "autoware_vehicle_msgs.msg", "autoware_vehicle_msgs.srv",
+               "autoware_sensing_msgs", "autoware_sensing_msgs.msg",
+               "rosgraph_msgs", "rosgraph_msgs.msg", "sensor_msgs", "sensor_msgs.msg",
+               "std_msgs", "std_msgs.msg", "sim_vehicle_interfaces", "sim_vehicle_interfaces.srv")
+
+
+def test_ego_ros_builds_with_the_fault_service(monkeypatch):
+    """With sim_vehicle_interfaces importable, EgoRos.__init__ makes the fault service and its
+    fault_done publisher on the reliable profile. It once made them before that profile existed,
+    and the Isaac world server died at start (AttributeError: no attribute 'reliable')."""
+    from unittest import mock
+    import aib.ros as ros_mod
+    mods = {name: mock.MagicMock(name=name) for name in ROS_MODULES}
+    for name, m in mods.items():
+        monkeypatch.setitem(sys.modules, name, m)
+    r = EgoRos(domain=1, rig=None)
+    reliable = mods["rclpy.qos"].QoSProfile.return_value
+    assert r.reliable is reliable
+    node = mods["rclpy"].create_node.return_value
+    done = [c for c in node.create_publisher.call_args_list
+            if c.args[:2] == (mods["std_msgs.msg"].String, ros_mod.FAULT_DONE)]
+    assert len(done) == 1 and done[0].args[2] is reliable
+    node.create_service.assert_any_call(mods["sim_vehicle_interfaces.srv"].Fault,
+                                        ros_mod.FAULT_SERVICE, mock.ANY)
