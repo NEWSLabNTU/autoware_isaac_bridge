@@ -116,11 +116,8 @@ class EgoRos:
         self.node = rclpy.create_node(node_name, context=self.ctx)
         self.executor = SingleThreadedExecutor(context=self.ctx)
         self.executor.add_node(self.node)
-        from rcl_interfaces.msg import ParameterDescriptor
-
-        self.node.declare_parameter(GNSS_SEED_PARAM, GNSS_SEED_UNSET, ParameterDescriptor(
-            description="the GNSS receiver's noise seed for the next ego built (>= 0); "
-                        f"{GNSS_SEED_UNSET}: the rig's"))
+        # declared from its default, so an integer; the callback refuses other negatives
+        self.node.declare_parameter(GNSS_SEED_PARAM, GNSS_SEED_UNSET)
         self.node.add_on_set_parameters_callback(self._check_gnss_seed)
         # the profiles first: _make_faults' fault_done publisher is reliable (scensim #337)
         self.reliable = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
@@ -451,7 +448,9 @@ class EgoRos:
     def gnss_noise_seed(self):
         """The seed `gnss_noise_seed` holds, or None when it is unset (the rig's seed stands)."""
         v = self.node.get_parameter(GNSS_SEED_PARAM).value
-        return None if v == GNSS_SEED_UNSET else int(v)
+        if isinstance(v, bool) or not isinstance(v, int) or v == GNSS_SEED_UNSET:
+            return None  # unset (an integer by its declaration; a stand-in node gives none)
+        return v
 
     def _check_gnss_seed(self, params):
         from rcl_interfaces.msg import SetParametersResult
