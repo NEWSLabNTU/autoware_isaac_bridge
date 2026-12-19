@@ -610,13 +610,20 @@ class Gnss:
         self.projector = None
         self.pub, self.ins_pub = ros.sensor_publisher(rig)
         self.timer = Periodic(rig.period or 0.1)
-        self.noise = GnssNoise(gnss_noise_settings(rig.noise))
+        # the ego node's gnss_noise_seed, when set, over the rig's seed (scensim issue 148)
+        param = getattr(ros, "gnss_noise_seed", None)
+        seed = param() if param is not None else None
+        over = dict(rig.noise or {})
+        if seed is not None:
+            over["seed"] = seed
+        self.noise = GnssNoise(gnss_noise_settings(over))
         self.ins_sent, self.fix_sent = 0, False  # L1c: the orientations published; the first fix
         s = self.noise.settings
         log.info("GNSS %s: %s", rig.name,
                  f"error east/north {s['horizontal_stddev_m']} m, up {s['vertical_stddev_m']} m, "
                  f"bias {s['bias_stddev_m']} m, heading {s['heading_stddev_deg']} deg, attitude "
-                 f"{s['attitude_stddev_deg']} deg, seed {self.noise.seed}" if self.noise.enabled
+                 f"{s['attitude_stddev_deg']} deg, seed {self.noise.seed}"
+                 + (" (gnss_noise_seed)" if seed is not None else "") if self.noise.enabled
                  else "no error (gnss.enabled false): the antenna's true position")
 
     def ready(self):

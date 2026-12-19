@@ -58,6 +58,9 @@ from .interfaces import interface_settings
 log = logging.getLogger("aib")
 
 MAX_CALLBACKS_PER_FRAME = 16
+# The receiver's noise seed for the next ego built (scensim issue 148): an integer >= 0, set with
+# `ros2 param set` between runs; GNSS_SEED_UNSET leaves the rig's seed (aib.isaac.sensors.Gnss).
+GNSS_SEED_PARAM, GNSS_SEED_UNSET = "gnss_noise_seed", -1
 LOCKSTEP_DEFAULTS = {"topic": "/localization/pose_estimator/pose_with_covariance",
                      "timeout_s": 1.0, "max_misses": 3}
 LOCKSTEP_REPORT_S = 30.0  # wall seconds between the lockstep's log lines
@@ -68,6 +71,17 @@ DEFAULT_TOPICS = {
     "imu": "/sensing/imu/imu_link/imu_raw",
     "gnss": "/sensing/gnss/gnss_link/nav_sat_fix",
 }
+
+
+def gnss_seed_refusal(params):
+    """Why a parameter update is refused (`gnss_noise_seed` not an integer >= 0 nor
+    GNSS_SEED_UNSET), or None: the check behind EgoRos's set-parameters callback."""
+    for p in params:
+        if p.name == GNSS_SEED_PARAM and p.value != GNSS_SEED_UNSET and (
+                isinstance(p.value, bool) or not isinstance(p.value, int) or p.value < 0):
+            return (f"{GNSS_SEED_PARAM} must be an integer >= 0, or {GNSS_SEED_UNSET} for the "
+                    f"rig's seed, is {p.value!r}")
+    return None
 
 
 class EgoRos:
@@ -102,6 +116,12 @@ class EgoRos:
         self.node = rclpy.create_node(node_name, context=self.ctx)
         self.executor = SingleThreadedExecutor(context=self.ctx)
         self.executor.add_node(self.node)
+        from rcl_interfaces.msg import ParameterDescriptor
+
+        self.node.declare_parameter(GNSS_SEED_PARAM, GNSS_SEED_UNSET, ParameterDescriptor(
+            description="the GNSS receiver's noise seed for the next ego built (>= 0); "
+                        f"{GNSS_SEED_UNSET}: the rig's"))
+        self.node.add_on_set_parameters_callback(self._check_gnss_seed)
         # the profiles first: _make_faults' fault_done publisher is reliable (scensim #337)
         self.reliable = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         self.sensor_qos = qos_profile_sensor_data
@@ -427,6 +447,24 @@ class EgoRos:
         stamp = self.stamp(sim_time)
         self.pub["clock"].publish(self.m["Clock"](clock=stamp))
         return stamp
+
+    def gnss_noise_seed(self):
+        """The seed `gnss_noise_seed` holds, or None when it is unset (the rig's seed stands)."""
+        v = self.node.get_parameter(GNSS_SEED_PARAM).value
+        return None if v == GNSS_SEED_UNSET else int(v)
+
+    def _check_gnss_seed(self, params):
+        from rcl_interfaces.msg import SetParametersResult
+
+        reason = gnss_seed_refusal(params)
+        return SetParametersResult(successful=reason is None, reason=reason or "")
+
+    def spin_idle(self):
+        """Between a host's requests: run the callbacks that are ready, without waiting and
+        without the lockstep, so a parameter set between runs (`gnss_noise_seed`) is taken
+        before the next ego is built."""
+        for _ in range(MAX_CALLBACKS_PER_FRAME):
+            self.executor.spin_once(timeout_sec=0)
 
     def take_commands(self):
         """Run the callbacks that are ready, without waiting: one per `spin_once`, and a frame
